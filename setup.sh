@@ -8,8 +8,8 @@
 # It is safe to run again. What it does:
 #   - a sudo user (the argument; default "willemwijnia") with the SSH keys of root / the invoking user
 #   - SSH: keys only, no root login (only once that user has a key, so you cannot lock yourself out)
-#   - firewall: only SSH (rate limited), HTTP and HTTPS; automatic security updates (Ubuntu and
-#     Docker Engine) with a nightly reboot when one needs it; 2 GB swap
+#   - firewall: only SSH (rate limited), HTTP, HTTPS and the game server (UDP 7777); automatic
+#     security updates (Ubuntu and Docker Engine) with a nightly reboot when one needs it; 2 GB swap
 #   - Docker Engine + compose plugin, with log rotation and no-new-privileges for every container
 #   - a "deploy" user for GitHub Actions whose key may only run vault-deploy (vault-deploy.sh),
 #     as root through a sudo rule
@@ -109,6 +109,8 @@ step "Firewall"
 ufw limit OpenSSH
 ufw allow 80/tcp
 ufw allow 443/tcp
+# Cano Chaos (ENet). Docker-published ports bypass ufw anyway; this keeps the list honest.
+ufw allow 7777/udp
 ufw --force enable
 
 step "Swap"

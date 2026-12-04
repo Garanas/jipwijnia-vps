@@ -7,14 +7,16 @@ Configuration of the VPS behind `*.jipwijnia.nl`: one Docker Compose stack with 
 |---|---|---|
 | https://vault.jipwijnia.nl | Replay vault for Supreme Commander: Forged Alliance Forever | [Garanas/faf-workshop](https://github.com/Garanas/faf-workshop) (image `ghcr.io/garanas/faf-workshop`) |
 | https://stats.jipwijnia.nl | Visitor statistics ([GoatCounter](https://www.goatcounter.com)): no cookies, no personal data | `arp242/goatcounter` |
+| `cano-chaos.jipwijnia.nl:7777` (UDP) | Dedicated server for Cano Chaos, a Godot game (ENet over UDP, not a website) | [Garanas/cano-chaos](https://github.com/Garanas/cano-chaos) (image `ghcr.io/garanas/cano-chaos-server`) |
 
 The server: TransIP VPS (1 vCPU, 1 GB), Ubuntu 26.04 LTS. Plenty: the vault parses replays in the
-visitor's browser and only serves files. Measured: Traefik ~30 MB, the vault ~20 MB, GoatCounter ~45 MB.
+visitor's browser and only serves files. Measured: Traefik ~30 MB, the vault ~20 MB, GoatCounter ~45 MB,
+the Cano Chaos server ~40 MB.
 
 | File | What |
 |---|---|
-| `compose.yaml` | The stack: Traefik (HTTP → HTTPS, a certificate per host name) with a read-only Docker socket proxy, the vault, GoatCounter, error pages. Lives in `/opt/vault` on the server. |
-| `.env.example` | Settings next to `compose.yaml` (`ACME_EMAIL`, host names, `VAULT_IMAGE`). The real `.env` exists only on the server. |
+| `compose.yaml` | The stack: Traefik (HTTP → HTTPS, a certificate per host name, and a UDP entrypoint for the game server) with a read-only Docker socket proxy, the vault, GoatCounter, error pages, the Cano Chaos server. Lives in `/opt/vault` on the server. |
+| `.env.example` | Settings next to `compose.yaml` (`ACME_EMAIL`, host names, `VAULT_IMAGE`, `CANO_CHAOS_IMAGE`). The real `.env` exists only on the server. |
 | `setup.sh` | One-time setup of a fresh Ubuntu VPS: admin user, SSH keys only, firewall, automatic updates, swap, Docker, the `deploy` user, `/opt/vault`, weekly image updates. Safe to run again. |
 | `traefik-dynamic.yaml` | Traefik settings that belong to no single site: security headers (HSTS), compression and error pages on every site, a 404 page for unknown host names. Next to `compose.yaml` on the server. |
 | `vault-deploy.sh` | Pulls the vault image and restarts it; installed as `/usr/local/bin/vault-deploy`, the only command the deploy key may run (as root, through a sudo rule). |
@@ -55,7 +57,7 @@ start with `VAULT_IMAGE=faf-workshop:local`.
    ```
    Keep the session open until `ssh vps` works in a second terminal. Log in again before using
    `docker` (the group membership is new), and `sudo reboot` if `/var/run/reboot-required` exists.
-3. **DNS** at TransIP: `A` and `AAAA` records for `vault` and `stats` pointing at the VPS
+3. **DNS** at TransIP: `A` and `AAAA` records for `vault`, `stats` and `cano-chaos` pointing at the VPS
    (`37.97.229.165`, `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d`). Leave `@`, `www` and `MX` alone: the
    website and mail stay where they are.
 4. **Stack**: fill in `ACME_EMAIL` in `/opt/vault/.env`. Create the GoatCounter site and your
@@ -70,7 +72,7 @@ start with `VAULT_IMAGE=faf-workshop:local`.
 5. **Deploy key** for the vault: see below.
 
 What `setup.sh` leaves you with: SSH with keys only (`MaxAuthTries 3`, no root, only members of
-`sudo` and `deploy`), `ufw` allowing only 22 (rate limited), 80 and 443, unattended upgrades for
+`sudo` and `deploy`), `ufw` allowing only 22 (rate limited), 80, 443 and 7777/udp, unattended upgrades for
 Ubuntu and Docker Engine with a reboot at 04:30 when needed, 2 GB swap, container logs capped at
 3 × 10 MB, `no-new-privileges` for every container, and `.env` readable only by you. Mind that
 ports published by Docker bypass `ufw`: only Traefik publishes ports; every site is reached
@@ -82,7 +84,9 @@ How the stack is locked down:
 - Each site shares a network only with Traefik, not with the other sites. The networks Traefik is
   published from have IPv6, so IPv6 visitors keep their own address (rate limits, statistics).
 - The vault runs as UID 1654, read-only, without capabilities, whatever its image says: the image is
-  the part CI can change.
+  the part CI can change. The Cano Chaos server likewise: UID 1000, read-only, no capabilities.
+- The game server is reached through Traefik too, on a UDP entrypoint (`:7777/udp`): UDP has no
+  host names or TLS, so it is one port for one service. Traefik's HTTP middlewares do not apply.
 - Every site gets HSTS (HTTPS only, for a year) and `X-Content-Type-Options: nosniff` from
   `traefik-dynamic.yaml`. Only the subdomains on this server: `jipwijnia.nl` itself is elsewhere.
 - The `deploy` user is not in the `docker` group; its key runs `vault-deploy` as root through
@@ -150,6 +154,22 @@ Troubleshooting: `Permission denied (publickey)` in the deploy job → on the se
 `sudo ssh-keygen -lf /home/deploy/.ssh/authorized_keys` (the fingerprints must match).
 `sudo: ... can't do that` or `a password is required` → `sudo -l -U deploy` must list
 `/usr/local/bin/vault-deploy ""`; rerun `setup.sh` to restore the rule.
+
+## Releasing the Cano Chaos server
+
+The image is built from the cano-chaos repository (`docker build -t ghcr.io/garanas/cano-chaos-server .`)
+and pushed to GHCR. There is no deploy key for it: roll it out on the server with
+
+```sh
+cd /opt/vault
+docker compose pull cano-chaos && docker compose up -d cano-chaos
+```
+
+`stack-update.timer` also pulls a new `:latest` on Sunday nights. Pin a tag in `CANO_CHAOS_IMAGE`
+to hold or roll back a version. Restarting the server drops every lobby and match in progress.
+
+The image must exist on GHCR (and be public, or the server logged in to GHCR) before this
+`compose.yaml` is rolled out: `docker compose pull` fails for the whole stack otherwise.
 
 ## Adding a site
 

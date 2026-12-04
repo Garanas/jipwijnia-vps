@@ -5,6 +5,8 @@
 # Then open http://vault.localhost and http://stats.localhost (or https:// with Traefik's
 # self-signed certificate). Signing in to the vault does not work here: its production redirect
 # URI points at vault.jipwijnia.nl. Try an unreleased vault with VAULT_IMAGE=faf-workshop:local.
+# The Cano Chaos server answers on localhost:7777/udp; build it in cano-chaos
+# (docker build -t cano-chaos-server .) and start with CANO_CHAOS_IMAGE=cano-chaos-server.
 
 services:
   traefik:
@@ -18,6 +20,8 @@ services:
       # Browsers ignore HSTS behind a self-signed certificate, so the headers are harmless here.
       - --entrypoints.websecure.http.middlewares=security-headers@file,compress@file,error-pages@file
       - --providers.file.filename=/etc/traefik/dynamic.yaml
+      - --entrypoints.cano-chaos.address=:7777/udp
+      - --entrypoints.cano-chaos.udp.timeout=30s
 
   vault:
     labels:
@@ -39,4 +43,6 @@ networks:
   vault:
     enable_ipv6: false
   stats:
+    enable_ipv6: false
+  cano-chaos:
     enable_ipv6: false
