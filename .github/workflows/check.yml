@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Shellcheck
-        run: shellcheck setup.sh vault-deploy.sh stack-update.sh
+        run: shellcheck setup.sh vault-deploy.sh dance-deploy.sh stack-update.sh dance-backup.sh
 
       - name: Compose files
         run: |

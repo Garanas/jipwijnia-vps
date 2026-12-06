@@ -9,7 +9,7 @@ is the runbook; keep it in step with every change.
 - The server fetches files from `main` via `raw.githubusercontent.com` (`setup.sh`, the
   `compose.yaml` + `traefik-dynamic.yaml` update in the README): what is on `main` is what the
   server should run. A new file the stack needs must be fetched in both places; a script the server
-  runs (`vault-deploy.sh`, `dance-deploy.sh`, `stack-update.sh`) is installed by `setup.sh`.
+  runs (`vault-deploy.sh`, `dance-deploy.sh`, `stack-update.sh`, `dance-backup.sh`) is installed by `setup.sh`.
 - `setup.sh` must stay idempotent and must never lock the admin out: root/password SSH only goes off
   once the admin user has a key and can sudo.
 - Only Traefik publishes ports. Sites get Traefik labels and their own network shared with Traefik,

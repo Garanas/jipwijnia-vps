@@ -15,6 +15,7 @@
 #     as root through a sudo rule
 #   - /opt/vault with compose.yaml, traefik-dynamic.yaml and .env (see the steps at the end)
 #   - a weekly timer that pulls new images for everything but the vault (stack-update.sh)
+#   - a nightly timer that packs Dansen's database and photos into /var/backups/dansen (dance-backup.sh)
 
 set -euo pipefail
 
@@ -212,8 +213,36 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+
+step "Nightly Dansen backups"
+# The site writes a copy of its database every day; this packs the newest with the photos, off the
+# volume, in /var/backups/dansen (30 days). See dance-backup.sh and Backups in README.md.
+curl -fsSL "$RAW/dance-backup.sh" -o /usr/local/bin/dance-backup
+chown root:root /usr/local/bin/dance-backup
+chmod 755 /usr/local/bin/dance-backup
+cat > /etc/systemd/system/dance-backup.service <<'EOF'
+[Unit]
+Description=Pack Dansen's database and photos into /var/backups/dansen
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/dance-backup
+EOF
+cat > /etc/systemd/system/dance-backup.timer <<'EOF'
+[Unit]
+Description=Nightly backup of Dansen
+
+[Timer]
+OnCalendar=*-*-* 05:15:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
 systemctl daemon-reload
-systemctl enable --now stack-update.timer
+systemctl enable --now stack-update.timer dance-backup.timer
 
 cat <<EOF
 

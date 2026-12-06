@@ -16,11 +16,12 @@ visitor's browser and only serves files. Measured: Traefik ~30 MB, the vault ~20
 |---|---|
 | `compose.yaml` | The stack: Traefik (HTTP → HTTPS, a certificate per host name) with a read-only Docker socket proxy, the vault, Dansen, GoatCounter, error pages. Lives in `/opt/vault` on the server. |
 | `.env.example` | Settings next to `compose.yaml` (`ACME_EMAIL`, host names, `VAULT_IMAGE`, `DANCE_IMAGE`, `DANCE_ADMIN_PASSWORD_HASH`). The real `.env` exists only on the server. |
-| `setup.sh` | One-time setup of a fresh Ubuntu VPS: admin user, SSH keys only, firewall, automatic updates, swap, Docker, the `deploy` user, `/opt/vault`, weekly image updates. Safe to run again. |
+| `setup.sh` | One-time setup of a fresh Ubuntu VPS: admin user, SSH keys only, firewall, automatic updates, swap, Docker, the `deploy` user, `/opt/vault`, weekly image updates, nightly Dansen backups. Safe to run again. |
 | `traefik-dynamic.yaml` | Traefik settings that belong to no single site: security headers (HSTS), compression and error pages on every site, a 404 page for unknown host names. Next to `compose.yaml` on the server. |
 | `vault-deploy.sh` | Pulls the vault image and restarts it; installed as `/usr/local/bin/vault-deploy`, the only command the deploy key may run (as root, through a sudo rule). |
 | `dance-deploy.sh` | The same for Dansen: installed as `/usr/local/bin/dance-deploy`, the only command Dansen's deploy key may run. |
 | `stack-update.sh` | Pulls new images for everything but the vault and Dansen and restarts what changed; installed as `/usr/local/bin/stack-update`, run weekly by `stack-update.timer`. |
+| `dance-backup.sh` | Packs Dansen's newest database copy and its photos into `/var/backups/dansen`; installed as `/usr/local/bin/dance-backup`, run nightly by `dance-backup.timer`. See Backups. |
 | `compose.local.yaml` | Override to try the stack on your own machine, without Let's Encrypt. |
 
 **Never commit secrets.** This repository is public: `.env` is gitignored, keys live in GitHub
@@ -230,4 +231,33 @@ site without a network shared with Traefik gets a `504 Gateway Timeout`.
 Only the volumes hold state: `dance-data` (Dansen's lessons and tips — worth keeping), `goatcounter`
 (the statistics — worth keeping) and `letsencrypt`
 (certificates; Traefik requests new ones if lost). Everything else is in this repository or in an
-image. Use TransIP's VPS snapshots/backups.
+image. Use TransIP's VPS snapshots/backups for the whole server.
+
+**Dansen** also backs itself up: the site writes a consistent copy of its database every day
+(`dance-data:/backups`, the last 7), and `dance-backup.timer` packs the newest copy with the photos
+into `/var/backups/dansen/dansen-<date>.tar.gz` every night at 05:15 (30 days; readable by the sudo
+group). The cookie keys are left out: after a restore everyone signs in again. Run it by hand with
+`sudo dance-backup`; see what it did with `journalctl -u dance-backup`.
+
+A copy on the VPS does not survive losing the VPS (or the TransIP account). Fetch one now and then
+to another machine, for example from your own computer:
+
+```bash
+scp willemwijnia@<server>:/var/backups/dansen/dansen-$(date +%F).tar.gz .
+```
+
+To restore an archive (try it once, so you know it works):
+
+```bash
+cd /opt/vault
+sudo mkdir -p /tmp/dansen-restore
+sudo tar -xzf /var/backups/dansen/dansen-<date>.tar.gz -C /tmp/dansen-restore
+data=$(docker volume inspect -f '{{.Mountpoint}}' vault_dance-data)
+docker compose stop dance
+sudo cp /tmp/dansen-restore/backups/dansen-*.db "$data/dansen.db"
+sudo rm -f "$data/dansen.db-wal" "$data/dansen.db-shm"
+sudo cp -r /tmp/dansen-restore/photos/. "$data/photos/"
+sudo chown -R 1654:1654 "$data"
+docker compose start dance
+sudo rm -r /tmp/dansen-restore
+```
