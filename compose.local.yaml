@@ -4,7 +4,10 @@
 #
 # Then open http://vault.localhost and http://stats.localhost (or https:// with Traefik's
 # self-signed certificate). Signing in to the vault does not work here: its production redirect
-# URI points at vault.jipwijnia.nl. Try an unreleased vault with VAULT_IMAGE=faf-workshop:local.
+# URI points at vault.jipwijnia.nl. Dansen is at http://dansen.localhost; signing in to its beheer
+# page needs https://dansen.localhost (the cookie is Secure). Try an unreleased Dansen with
+# DANCE_IMAGE=dansen:local (docker build -t dansen:local . in the dansen repository). Try an
+# unreleased vault with VAULT_IMAGE=faf-workshop:local.
 # The Cano Chaos server answers on localhost:7777/udp; build it in cano-chaos
 # (docker build -t cano-chaos-server .) and start with CANO_CHAOS_IMAGE=cano-chaos-server.
 
@@ -31,6 +34,13 @@ services:
       traefik.http.routers.vault-http.entrypoints: web
       traefik.http.routers.vault-http.service: vault
 
+  dance:
+    labels:
+      traefik.http.routers.dance.rule: Host(`dansen.localhost`)
+      traefik.http.routers.dance-http.rule: Host(`dansen.localhost`)
+      traefik.http.routers.dance-http.entrypoints: web
+      traefik.http.routers.dance-http.service: dance
+
   goatcounter:
     labels:
       traefik.http.routers.stats.rule: Host(`stats.localhost`)
@@ -41,6 +51,8 @@ services:
 # Not needed locally, and older Docker versions cannot pick an IPv6 subnet by themselves.
 networks:
   vault:
+    enable_ipv6: false
+  dance:
     enable_ipv6: false
   stats:
     enable_ipv6: false

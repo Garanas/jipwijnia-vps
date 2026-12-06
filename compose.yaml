@@ -1,6 +1,6 @@
 # Everything that runs on the VPS: Traefik in front (HTTPS with Let's Encrypt, HTTP → HTTPS), the
-# replay vault (github.com/Garanas/faf-workshop), GoatCounter, error pages and the Cano Chaos game
-# server (UDP). Other sites, such as
+# replay vault (github.com/Garanas/faf-workshop), Dansen (github.com/Garanas/dansen),
+# GoatCounter, error pages and the Cano Chaos game server (UDP). Other sites, such as
 # jipwijnia.nl, join as extra services with their own traefik.* labels. See README.md.
 #
 #   cp .env.example .env    # once, then fill it in
@@ -42,7 +42,7 @@ services:
     configs:
       - source: traefik-dynamic
         target: /etc/traefik/dynamic.yaml
-    networks: [socket, vault, stats, errors, cano-chaos]
+    networks: [socket, vault, dance, stats, errors, cano-chaos]
     depends_on: [socket-proxy]
     read_only: true
     cap_drop: [ALL]
@@ -81,6 +81,34 @@ services:
       traefik.http.routers.vault.rule: Host(`${VAULT_HOST:-vault.jipwijnia.nl}`)
       traefik.http.routers.vault.entrypoints: websecure
       traefik.http.services.vault.loadbalancer.server.port: "8080"
+
+  # Dansen: salsa and bachata figures count by count. The figures are in the image; lessons and tips
+  # are in SQLite on the dance-data volume, with the keys of the administrator's sign-in cookie.
+  dance:
+    image: ${DANCE_IMAGE:-ghcr.io/garanas/dansen:latest}
+    restart: unless-stopped
+    environment:
+      # Trust X-Forwarded-For/-Proto from Traefik: the container publishes no ports and shares its
+      # network only with Traefik. The sign-in is rate-limited per client address.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # The administrator's password, as a hash (`hash-password`, see README.md). Empty: nobody can
+      # sign in, and the site works read-only.
+      ADMIN__PASSWORDHASH: ${DANCE_ADMIN_PASSWORD_HASH:-}
+    # Same restrictions as the vault; the only writable place besides /tmp is the data volume.
+    user: "1654:1654"
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - dance-data:/data
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    networks: [dance]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.dance.rule: Host(`${DANCE_HOST:-dansen.jipwijnia.nl}`)
+      traefik.http.routers.dance.entrypoints: websecure
+      traefik.http.services.dance.loadbalancer.server.port: "8080"
 
   # Visitor statistics (goatcounter.com): no cookies, no personal data, SQLite in a volume.
   # The vault counts itself (Analytics:GoatCounter in its appsettings.Production.json).
@@ -147,6 +175,8 @@ networks:
     internal: true
   vault:
     enable_ipv6: true
+  dance:
+    enable_ipv6: true
   stats:
     enable_ipv6: true
   cano-chaos:
@@ -155,3 +185,4 @@ networks:
 volumes:
   letsencrypt:
   goatcounter:
+  dance-data:

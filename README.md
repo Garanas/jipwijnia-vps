@@ -6,6 +6,7 @@ Configuration of the VPS behind `*.jipwijnia.nl`: one Docker Compose stack with 
 | Site | What | Source |
 |---|---|---|
 | https://vault.jipwijnia.nl | Replay vault for Supreme Commander: Forged Alliance Forever | [Garanas/faf-workshop](https://github.com/Garanas/faf-workshop) (image `ghcr.io/garanas/faf-workshop`) |
+| https://dansen.jipwijnia.nl | Dansen: salsa and bachata figures count by count, with lessons and tips | [Garanas/dansen](https://github.com/Garanas/dansen) (image `ghcr.io/garanas/dansen`) |
 | https://stats.jipwijnia.nl | Visitor statistics ([GoatCounter](https://www.goatcounter.com)): no cookies, no personal data | `arp242/goatcounter` |
 | `cano-chaos.jipwijnia.nl:7777` (UDP) | Dedicated server for Cano Chaos, a Godot game (ENet over UDP, not a website) | [Garanas/cano-chaos](https://github.com/Garanas/cano-chaos) (image `ghcr.io/garanas/cano-chaos-server`) |
 
@@ -15,12 +16,13 @@ the Cano Chaos server ~40 MB.
 
 | File | What |
 |---|---|
-| `compose.yaml` | The stack: Traefik (HTTP → HTTPS, a certificate per host name, and a UDP entrypoint for the game server) with a read-only Docker socket proxy, the vault, GoatCounter, error pages, the Cano Chaos server. Lives in `/opt/vault` on the server. |
-| `.env.example` | Settings next to `compose.yaml` (`ACME_EMAIL`, host names, `VAULT_IMAGE`, `CANO_CHAOS_IMAGE`). The real `.env` exists only on the server. |
+| `compose.yaml` | The stack: Traefik (HTTP → HTTPS, a certificate per host name, and a UDP entrypoint for the game server) with a read-only Docker socket proxy, the vault, Dansen, GoatCounter, error pages, the Cano Chaos server. Lives in `/opt/vault` on the server. |
+| `.env.example` | Settings next to `compose.yaml` (`ACME_EMAIL`, host names, `VAULT_IMAGE`, `DANCE_IMAGE`, `DANCE_ADMIN_PASSWORD_HASH`, `CANO_CHAOS_IMAGE`). The real `.env` exists only on the server. |
 | `setup.sh` | One-time setup of a fresh Ubuntu VPS: admin user, SSH keys only, firewall, automatic updates, swap, Docker, the `deploy` user, `/opt/vault`, weekly image updates. Safe to run again. |
 | `traefik-dynamic.yaml` | Traefik settings that belong to no single site: security headers (HSTS), compression and error pages on every site, a 404 page for unknown host names. Next to `compose.yaml` on the server. |
 | `vault-deploy.sh` | Pulls the vault image and restarts it; installed as `/usr/local/bin/vault-deploy`, the only command the deploy key may run (as root, through a sudo rule). |
-| `stack-update.sh` | Pulls new images for everything but the vault and restarts what changed; installed as `/usr/local/bin/stack-update`, run weekly by `stack-update.timer`. |
+| `dance-deploy.sh` | The same for Dansen: installed as `/usr/local/bin/dance-deploy`, the only command Dansen's deploy key may run. |
+| `stack-update.sh` | Pulls new images for everything but the vault and Dansen and restarts what changed; installed as `/usr/local/bin/stack-update`, run weekly by `stack-update.timer`. |
 | `compose.local.yaml` | Override to try the stack on your own machine, without Let's Encrypt. |
 
 **Never commit secrets.** This repository is public: `.env` is gitignored, keys live in GitHub
@@ -135,10 +137,11 @@ and running `docker compose up -d`; while that pin is in place, deploys keep pul
    ssh-keygen -t ed25519 -N "" -C github-deploy -f github-deploy
    ```
 2. On the server, restrict the key to that one command. The file must be called exactly
-   `authorized_keys`:
+   `authorized_keys`. It also holds Dansen's key: add the line with `tee -a`, and to replace a key,
+   edit the file (`sudo nano /home/deploy/.ssh/authorized_keys`) rather than overwriting it:
    ```sh
    echo 'command="/usr/local/bin/vault-deploy",restrict <contents of github-deploy.pub>' \
-       | sudo tee /home/deploy/.ssh/authorized_keys
+       | sudo tee -a /home/deploy/.ssh/authorized_keys
    ```
 3. faf-workshop on GitHub → Settings → Environments → `production` (limited to the
    `deploy/production` branch), three environment **secrets**:
@@ -154,6 +157,48 @@ Troubleshooting: `Permission denied (publickey)` in the deploy job → on the se
 `sudo ssh-keygen -lf /home/deploy/.ssh/authorized_keys` (the fingerprints must match).
 `sudo: ... can't do that` or `a password is required` → `sudo -l -U deploy` must list
 `/usr/local/bin/vault-deploy ""`; rerun `setup.sh` to restore the rule.
+
+## Releasing Dansen
+
+Like the vault: in the dansen repository, `git push origin main:deploy/production` tests, builds and
+pushes `ghcr.io/garanas/dansen:latest` and `:sha-<commit>`, then its `deploy` job
+connects as `deploy` with its own key and runs `dance-deploy`: pull the image, restart Dansen.
+Roll back with `DANCE_IMAGE=ghcr.io/garanas/dansen:sha-<commit>` in `/opt/vault/.env`
+and `docker compose up -d dance`.
+
+The figures are in the image; lessons, tips and the keys of the sign-in cookie are in the
+`dance-data` volume. A new image runs its database migrations when it starts.
+
+### First time
+
+1. DNS: an A record (and AAAA) for `dansen.jipwijnia.nl` pointing at the VPS.
+2. The image must exist on GHCR and be public (GitHub → the package → Package settings →
+   visibility), or `docker compose pull` fails for the whole stack. So release Dansen once first;
+   its deploy job fails until step 6 is done, which is fine.
+3. On the server, rerun `setup.sh` (it installs `dance-deploy` and its sudo rule), or by hand:
+   ```sh
+   sudo curl -fsSL https://raw.githubusercontent.com/Garanas/jipwijnia-vps/main/dance-deploy.sh -o /usr/local/bin/dance-deploy
+   sudo chmod 755 /usr/local/bin/dance-deploy
+   echo 'deploy ALL=(root) NOPASSWD: /usr/local/bin/dance-deploy ""' | sudo tee /etc/sudoers.d/dance-deploy
+   sudo chmod 440 /etc/sudoers.d/dance-deploy && sudo visudo -c
+   ```
+4. The administrator's password hash (for `/beheer`, where lessons and tips are edited):
+   ```sh
+   docker run --rm -it ghcr.io/garanas/dansen hash-password
+   ```
+   In `/opt/vault/.env`, with single quotes (the hash contains `$`):
+   `DANCE_ADMIN_PASSWORD_HASH='pbkdf2-sha256$210000$…'`, plus `DANCE_HOST` and `DANCE_IMAGE`
+   from `.env.example`.
+5. Roll out `compose.yaml` as under [Changing the stack](#changing-the-stack).
+6. Its own deploy key, as for the vault:
+   `ssh-keygen -t ed25519 -N "" -C github-deploy-dance -f github-deploy-dance`, then on the server
+   ```sh
+   echo 'command="/usr/local/bin/dance-deploy",restrict <contents of github-deploy-dance.pub>' \
+       | sudo tee -a /home/deploy/.ssh/authorized_keys
+   ```
+   and in Garanas/dansen on GitHub → Settings → Environments → `production` (limited to
+   `deploy/production`) the secrets `DEPLOY_SSH_KEY` (the private key), `DEPLOY_HOST` and
+   `DEPLOY_KNOWN_HOSTS` (the same values as for the vault). Delete both key files afterwards.
 
 ## Releasing the Cano Chaos server
 
@@ -202,6 +247,7 @@ site without a network shared with Traefik gets a `504 Gateway Timeout`.
 
 ## Backups
 
-Only the volumes hold state: `goatcounter` (the statistics — worth keeping) and `letsencrypt`
+Only the volumes hold state: `dance-data` (Dansen's lessons and tips — worth keeping), `goatcounter`
+(the statistics — worth keeping) and `letsencrypt`
 (certificates; Traefik requests new ones if lost). Everything else is in this repository or in an
 image. Use TransIP's VPS snapshots/backups.

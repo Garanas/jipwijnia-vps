@@ -150,21 +150,24 @@ systemctl restart docker
 usermod -aG docker "$USER_NAME"
 
 step "Deploy user for GitHub Actions"
-# Logs in with a key that may only run vault-deploy (see vault-deploy.sh), which runs itself as root
-# through the sudo rule below, with no arguments. The script, the rule and the authorized_keys file
-# are root-owned, so the user cannot change what its key is allowed to do. It is not in the docker
-# group: a key added without the forced command gives an unprivileged shell, not root.
+# Logs in with one key per site, each forced to that site's deploy script (vault-deploy, see
+# vault-deploy.sh; dance-deploy, see dance-deploy.sh), which runs itself as root through its sudo
+# rule below, with no arguments. The scripts, the rules and the authorized_keys file are root-owned,
+# so the user cannot change what its keys are allowed to do. It is not in the docker group: a key
+# added without a forced command gives an unprivileged shell, not root.
 if ! id deploy &>/dev/null; then
     adduser --disabled-password --gecos "" deploy
 fi
-curl -fsSL "$RAW/vault-deploy.sh" -o /usr/local/bin/vault-deploy
-chown root:root /usr/local/bin/vault-deploy
-chmod 755 /usr/local/bin/vault-deploy
-sudoers=$(mktemp)
-echo 'deploy ALL=(root) NOPASSWD: /usr/local/bin/vault-deploy ""' > "$sudoers"
-visudo -cf "$sudoers"
-install -m 440 -o root -g root "$sudoers" /etc/sudoers.d/vault-deploy
-rm -f "$sudoers"
+for script in vault-deploy dance-deploy; do
+    curl -fsSL "$RAW/$script.sh" -o "/usr/local/bin/$script"
+    chown root:root "/usr/local/bin/$script"
+    chmod 755 "/usr/local/bin/$script"
+    sudoers=$(mktemp)
+    echo "deploy ALL=(root) NOPASSWD: /usr/local/bin/$script \"\"" > "$sudoers"
+    visudo -cf "$sudoers"
+    install -m 440 -o root -g root "$sudoers" "/etc/sudoers.d/$script"
+    rm -f "$sudoers"
+done
 if id -nG deploy | grep -qw docker; then
     gpasswd -d deploy docker
 fi
@@ -191,7 +194,7 @@ chown root:root /usr/local/bin/stack-update
 chmod 755 /usr/local/bin/stack-update
 cat > /etc/systemd/system/stack-update.service <<'EOF'
 [Unit]
-Description=Pull new images for the stack in /opt/vault (all but the vault) and restart them
+Description=Pull new images for the stack in /opt/vault (all but the vault and Dansen) and restart them
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target
