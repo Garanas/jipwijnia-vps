@@ -1,6 +1,6 @@
 # Everything that runs on the VPS: Traefik in front (HTTPS with Let's Encrypt, HTTP → HTTPS), the
 # replay vault (github.com/Garanas/faf-workshop), Dansen (github.com/Garanas/dansen),
-# GoatCounter, error pages and the Cano Chaos game server (UDP). Other sites, such as
+# GoatCounter and error pages. Other sites, such as
 # jipwijnia.nl, join as extra services with their own traefik.* labels. See README.md.
 #
 #   cp .env.example .env    # once, then fill it in
@@ -29,20 +29,15 @@ services:
       - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-}
       - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
       - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
-      # Cano Chaos game server: ENet over UDP, so a UDP entrypoint (no host names, no TLS).
-      # A UDP "session" ends after this much silence; ENet pings about every second.
-      - --entrypoints.cano-chaos.address=:7777/udp
-      - --entrypoints.cano-chaos.udp.timeout=30s
     ports:
       - "80:80"
       - "443:443"
-      - "7777:7777/udp"
     volumes:
       - letsencrypt:/letsencrypt
     configs:
       - source: traefik-dynamic
         target: /etc/traefik/dynamic.yaml
-    networks: [socket, vault, dance, stats, errors, cano-chaos]
+    networks: [socket, vault, dance, stats, errors]
     depends_on: [socket-proxy]
     read_only: true
     cap_drop: [ALL]
@@ -127,25 +122,6 @@ services:
       traefik.http.routers.stats.entrypoints: websecure
       traefik.http.services.stats.loadbalancer.server.port: "8080"
 
-  # Dedicated server for Cano Chaos (a Godot game; github.com/Garanas/cano-chaos). Players connect to
-  # <host>:7777 over UDP through Traefik's cano-chaos entrypoint. Same restrictions as the vault:
-  # non-root, read-only, no capabilities, whatever the image says.
-  cano-chaos:
-    image: ${CANO_CHAOS_IMAGE:-ghcr.io/garanas/cano-chaos-server:latest}
-    restart: unless-stopped
-    user: "1000:1000"
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    mem_limit: 256m
-    networks: [cano-chaos]
-    labels:
-      traefik.enable: "true"
-      traefik.udp.routers.cano-chaos.entrypoints: cano-chaos
-      traefik.udp.routers.cano-chaos.service: cano-chaos
-      traefik.udp.services.cano-chaos.loadbalancer.server.port: "7777"
-
   # The page visitors see while a site restarts (502-504) and for unknown host names (404); Traefik
   # uses it through traefik-dynamic.yaml. Self-contained HTML, no external resources.
   error-pages:
@@ -178,8 +154,6 @@ networks:
   dance:
     enable_ipv6: true
   stats:
-    enable_ipv6: true
-  cano-chaos:
     enable_ipv6: true
 
 volumes:

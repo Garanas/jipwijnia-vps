@@ -8,8 +8,6 @@
 # page needs https://dansen.localhost (the cookie is Secure). Try an unreleased Dansen with
 # DANCE_IMAGE=dansen:local (docker build -t dansen:local . in the dansen repository). Try an
 # unreleased vault with VAULT_IMAGE=faf-workshop:local.
-# The Cano Chaos server answers on localhost:7777/udp; build it in cano-chaos
-# (docker build -t cano-chaos-server .) and start with CANO_CHAOS_IMAGE=cano-chaos-server.
 
 services:
   traefik:
@@ -23,8 +21,6 @@ services:
       # Browsers ignore HSTS behind a self-signed certificate, so the headers are harmless here.
       - --entrypoints.websecure.http.middlewares=security-headers@file,compress@file,error-pages@file
       - --providers.file.filename=/etc/traefik/dynamic.yaml
-      - --entrypoints.cano-chaos.address=:7777/udp
-      - --entrypoints.cano-chaos.udp.timeout=30s
 
   vault:
     labels:
@@ -55,6 +51,4 @@ networks:
   dance:
     enable_ipv6: false
   stats:
-    enable_ipv6: false
-  cano-chaos:
     enable_ipv6: false
