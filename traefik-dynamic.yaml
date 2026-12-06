@@ -3,11 +3,15 @@
 http:
   middlewares:
     # On every site (websecure entrypoint). HSTS: browsers use HTTPS only for a year, on these
-    # host names (not on jipwijnia.nl itself, which is hosted elsewhere).
+    # host names (not on jipwijnia.nl itself, which is hosted elsewhere). No site may be shown in
+    # another site's frame (clickjacking), and a link to elsewhere tells only which site it came
+    # from, not the page. A site's own Content-Security-Policy comes from the site (Dansen sends one).
     security-headers:
       headers:
         stsSeconds: 31536000
         contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: strict-origin-when-cross-origin
 
     # On every site: zstd, brotli or gzip for what is not compressed yet (the vault's framework
     # files already are).

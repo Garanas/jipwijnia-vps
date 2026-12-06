@@ -53,6 +53,11 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks: [socket]
+    # HAProxy needs only somewhere to write its runtime files; reading the socket needs no capability.
+    read_only: true
+    tmpfs: [/run, /tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     mem_limit: 64m
 
   vault:
@@ -114,6 +119,11 @@ services:
     restart: unless-stopped
     volumes:
       - goatcounter:/home/goatcounter/goatcounter-data
+    # Like the sites: the image's own non-root user, writing only to its volume and /tmp.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     mem_limit: 128m
     networks: [stats]
     labels:
