@@ -111,7 +111,8 @@ services:
       traefik.http.services.dance.loadbalancer.server.port: "8080"
 
   # Visitor statistics (goatcounter.com): no cookies, no personal data, SQLite in a volume.
-  # The vault counts itself (Analytics:GoatCounter in its appsettings.Production.json).
+  # The vault and Dansen count themselves into the same site (Analytics:GoatCounter in their
+  # appsettings.Production.json); Dansen's paths start with /dansen.
   # Create the first site from the command line before the first start, so nobody else can reach
   # the setup wizard; see README.md.
   goatcounter:
