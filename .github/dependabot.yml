@@ -1,0 +1,18 @@
+# Pull requests for updates of the image tags in compose.yaml (Traefik, the socket proxy,
+# GoatCounter, the error pages; the vault and Dansen are deployed by their own repositories) and of
+# the actions in the workflows. stack-update.timer already pulls fixes under the same tags; these
+# are for new tags, such as a Traefik minor release. Rolling compose.yaml out stays manual.
+version: 2
+updates:
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
