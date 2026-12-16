@@ -29,6 +29,10 @@ services:
       - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-}
       - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
       - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+    environment:
+      # Compressing many responses at once can take hundreds of MB, which Go is slow to hand back. This
+      # makes it clean up sooner. A goal, not a limit: a mem_limit could kill Traefik, and every site with it.
+      GOMEMLIMIT: 64MiB
     ports:
       - "80:80"
       - "443:443"

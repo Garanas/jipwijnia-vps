@@ -12,7 +12,8 @@ Configuration of the VPS behind `jipwijnia.nl` and `*.jipwijnia.nl`: one Docker 
 | https://stats.jipwijnia.nl | Visitor statistics ([GoatCounter](https://www.goatcounter.com)): no cookies, no personal data | `arp242/goatcounter` |
 
 The server: TransIP VPS (1 vCPU, 1 GB), Ubuntu 26.04 LTS. Plenty: the vault parses replays in the
-visitor's browser and only serves files. Measured: Traefik ~30 MB, the vault ~20 MB, GoatCounter ~45 MB.
+visitor's browser and only serves files. Measured: Traefik 30 to 120 MB
+(it grows with busy moments, see [How the server is doing](#how-the-server-is-doing)), the vault ~20 MB, GoatCounter ~45 MB.
 
 | File | What |
 |---|---|
@@ -138,6 +139,10 @@ On the server, `sudo stack-status`. It only reads, and shows no settings or secr
 - **Disk**: above 80%, see under Docker's storage what is reclaimable. `docker image prune -a` removes every image
   no container uses, also the older ones to roll back to; those are still on GHCR.
 - **Containers**: all `Up`, and `(healthy)` where an image checks itself.
+- **Traefik's memory** depends on its busiest moment since it started: every response it compresses at the same time
+  needs its own working memory, and it holds on to that. `GOMEMLIMIT` in `compose.yaml` makes it clean up sooner; it
+  may still go over. Measured on a PC, 50 requests at once for a 250 KB page: from 295 to 103 MB with zstd, from 413
+  to 126 MB with brotli, and about one and a half times as slow. Restarting Traefik gives the memory back.
 
 ## Releasing the vault
 
