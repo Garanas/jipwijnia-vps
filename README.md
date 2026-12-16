@@ -164,7 +164,7 @@ Troubleshooting: `Permission denied (publickey)` in the deploy job → on the se
 
 ## Releasing Dansen
 
-Like the vault: in the jipwijnia-websites repository, `git push origin main:deploy/production` tests,
+Like the vault: in the jipwijnia-websites repository, `git push origin main:deploy/dansen` tests,
 builds and pushes `ghcr.io/garanas/dansen:latest` and `:sha-<commit>`, then its `deploy` job connects
 as `deploy` with its own key and runs `dance-deploy`: pull the image, restart Dansen.
 Roll back with `DANCE_IMAGE=ghcr.io/garanas/dansen:sha-<commit>` in `/opt/vault/.env`
@@ -200,8 +200,8 @@ are in the `dance-data` volume. A new image runs its database migrations when it
    echo 'command="/usr/local/bin/dance-deploy",restrict <contents of github-deploy-dance.pub>' \
        | sudo tee -a /home/deploy/.ssh/authorized_keys
    ```
-   and in Garanas/jipwijnia-websites on GitHub → Settings → Environments → `production` (limited to
-   `deploy/production`) the secrets `DEPLOY_SSH_KEY` (the private key), `DEPLOY_HOST` and
+   and in Garanas/jipwijnia-websites on GitHub → Settings → Environments → `dansen` (limited to
+   `deploy/dansen`) the secrets `DEPLOY_SSH_KEY` (the private key), `DEPLOY_HOST` and
    `DEPLOY_KNOWN_HOSTS` (the same values as for the vault). Delete both key files afterwards.
 
 ## Releasing Koken
@@ -219,7 +219,7 @@ In this order: an image that cannot be pulled makes `docker compose pull` fail f
 1. DNS at TransIP: `A` `37.97.229.165` and `AAAA` `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d` for `koken`.
    Without them the name falls back to TransIP's own server, and Let's Encrypt refuses the certificate.
 2. GitHub, Garanas/jipwijnia-websites → Settings → Environments: `koken`, limited to the branch
-   `deploy/koken`. Check that `production` is limited to `deploy/production`.
+   `deploy/koken`. Check that `dansen` is limited to `deploy/dansen`.
 3. Release once, in a clone of jipwijnia-websites: `git push origin main:deploy/koken`. The image is
    made; the deploy job fails until step 7, which is fine.
 4. Make the image public: GitHub → your packages → `koken` → Package settings → Change visibility.
@@ -255,7 +255,7 @@ In this order: an image that cannot be pulled makes `docker compose pull` fail f
 
 ## Releasing the cv
 
-Like Dansen, from the same repository: `git push origin main:deploy/cv` tests, builds and pushes
+Like Dansen, from the same repository: `git push origin main:deploy/home` tests, builds and pushes
 `ghcr.io/garanas/cv:latest` and `:sha-<commit>`, then its `deploy` job connects as `deploy` with its own key and runs
 `cv-deploy`. Roll back with `CV_IMAGE=ghcr.io/garanas/cv:sha-<commit>` in `/opt/vault/.env` and
 `docker compose up -d cv`. The text of the cv is in the image (`src/Cv/Cv.Server/Content/cv.yaml`); there is no volume.
@@ -265,7 +265,7 @@ Like Dansen, from the same repository: `git push origin main:deploy/cv` tests, b
 `jipwijnia.nl` is hosted at TransIP until step 5. Until then visitors notice nothing, and setting the DNS records
 back undoes the move.
 
-1. Release once (`git push origin main:deploy/cv`) and make the package `cv` public on GitHub, or
+1. Release once (`git push origin main:deploy/home`) and make the package `cv` public on GitHub, or
    `docker compose pull` fails for the whole stack; the same goes for the image of Koken. The deploy job fails until step 4 is done, which is fine.
 2. On the server, rerun `setup.sh` (it installs `cv-deploy` and its sudo rule, and fetches `compose.yaml`):
    ```sh
@@ -284,7 +284,7 @@ back undoes the move.
    echo 'command="/usr/local/bin/cv-deploy",restrict <contents of github-deploy-cv.pub>' \
        | sudo tee -a /home/deploy/.ssh/authorized_keys
    ```
-   and in Garanas/jipwijnia-websites on GitHub → Settings → Environments → `cv` (limited to `deploy/cv`) the secrets
+   and in Garanas/jipwijnia-websites on GitHub → Settings → Environments → `home` (limited to `deploy/home`) the secrets
    `DEPLOY_SSH_KEY` (the private key), `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` (the same values as for the vault).
    Delete both key files afterwards.
 5. DNS at TransIP: change the `A` record of `@` to `37.97.229.165` and its `AAAA` record to
@@ -295,7 +295,7 @@ back undoes the move.
    cd /opt/vault && docker compose restart traefik
    curl -fsS https://jipwijnia.nl/healthz && curl -sI https://www.jipwijnia.nl | grep -i location
    ```
-7. Run the cv workflow again on GitHub (Actions → Cv image → Run workflow, branch `deploy/cv`) to see the deploy
+7. Run the cv workflow again on GitHub (Actions → Cv image → Run workflow, branch `deploy/home`) to see the deploy
    job succeed.
 
 ## Adding a site
