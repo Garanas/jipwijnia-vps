@@ -1,6 +1,6 @@
 # Everything that runs on the VPS: Traefik in front (HTTPS with Let's Encrypt, HTTP → HTTPS), the
-# replay vault (github.com/Garanas/faf-workshop), Dansen and the cv on jipwijnia.nl
-# (both github.com/Garanas/jipwijnia-websites), GoatCounter and error pages. Other sites join as
+# replay vault (github.com/Garanas/faf-workshop), Dansen, Koken and the cv on jipwijnia.nl
+# (all three github.com/Garanas/jipwijnia-websites), GoatCounter and error pages. Other sites join as
 # extra services with their own traefik.* labels. See README.md.
 #
 #   cp .env.example .env    # once, then fill it in
@@ -37,7 +37,7 @@ services:
     configs:
       - source: traefik-dynamic
         target: /etc/traefik/dynamic.yaml
-    networks: [socket, vault, dance, cv, stats, errors]
+    networks: [socket, vault, dance, koken, cv, stats, errors]
     depends_on: [socket-proxy]
     read_only: true
     cap_drop: [ALL]
@@ -110,6 +110,31 @@ services:
       traefik.http.routers.dance.rule: Host(`${DANCE_HOST:-dansen.jipwijnia.nl}`)
       traefik.http.routers.dance.entrypoints: websecure
       traefik.http.services.dance.loadbalancer.server.port: "8080"
+
+  # Koken: recipes. They are in SQLite on the koken-data volume, with the photos and the keys of the
+  # administrator's sign-in cookie; shopping lists stay on the visitor's own phone.
+  koken:
+    image: ${KOKEN_IMAGE:-ghcr.io/garanas/koken:latest}
+    restart: unless-stopped
+    environment:
+      # As for Dansen: the client address comes from Traefik, and without a hash nobody can sign in.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      ADMIN__PASSWORDHASH: ${KOKEN_ADMIN_PASSWORD_HASH:-}
+    # Same restrictions as Dansen.
+    user: "1654:1654"
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - koken-data:/data
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    networks: [koken]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.koken.rule: Host(`${KOKEN_HOST:-koken.jipwijnia.nl}`)
+      traefik.http.routers.koken.entrypoints: websecure
+      traefik.http.services.koken.loadbalancer.server.port: "8080"
 
   # jipwijnia.nl itself: the cv, links to the other sites and tools for developers. Everything is in
   # the image: no data, no volume.
@@ -198,6 +223,8 @@ networks:
     enable_ipv6: true
   dance:
     enable_ipv6: true
+  koken:
+    enable_ipv6: true
   cv:
     enable_ipv6: true
   stats:
@@ -207,3 +234,4 @@ volumes:
   letsencrypt:
   goatcounter:
   dance-data:
+  koken-data:
