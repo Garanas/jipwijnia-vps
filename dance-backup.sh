@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packs Dansen's newest database copy and its photos into /var/backups/dansen, off the volume, and
 # keeps the last 30 days. The site itself writes a consistent copy of its database every day
-# (dance-data:/backups, Data/DatabaseBackup.cs in Garanas/dansen); its image has no sqlite3 to make
+# (dance-data:/backups, Data/DatabaseBackup.cs in Garanas/jipwijnia-websites); its image has no sqlite3 to make
 # one from outside. setup.sh installs this as /usr/local/bin/dance-backup, run every night by
 # dance-backup.timer. The cookie keys are left out on purpose: after a restore everyone signs in again.
 #

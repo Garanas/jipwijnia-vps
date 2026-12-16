@@ -6,7 +6,7 @@ Configuration of the VPS behind `*.jipwijnia.nl`: one Docker Compose stack with 
 | Site | What | Source |
 |---|---|---|
 | https://vault.jipwijnia.nl | Replay vault for Supreme Commander: Forged Alliance Forever | [Garanas/faf-workshop](https://github.com/Garanas/faf-workshop) (image `ghcr.io/garanas/faf-workshop`) |
-| https://dansen.jipwijnia.nl | Dansen: salsa and bachata figures count by count, with lessons and tips | [Garanas/dansen](https://github.com/Garanas/dansen) (image `ghcr.io/garanas/dansen`) |
+| https://dansen.jipwijnia.nl | Dansen: salsa and bachata figures count by count, with lessons and tips | [Garanas/jipwijnia-websites](https://github.com/Garanas/jipwijnia-websites), `src/Dansen` (image `ghcr.io/garanas/dansen`) |
 | https://stats.jipwijnia.nl | Visitor statistics ([GoatCounter](https://www.goatcounter.com)): no cookies, no personal data | `arp242/goatcounter` |
 
 The server: TransIP VPS (1 vCPU, 1 GB), Ubuntu 26.04 LTS. Plenty: the vault parses replays in the
@@ -157,7 +157,7 @@ Troubleshooting: `Permission denied (publickey)` in the deploy job → on the se
 
 ## Releasing Dansen
 
-Like the vault: in the dansen repository, `git push origin main:deploy/production` tests, builds and
+Like the vault: in the jipwijnia-websites repository, `git push origin main:deploy/production` tests, builds and
 pushes `ghcr.io/garanas/dansen:latest` and `:sha-<commit>`, then its `deploy` job
 connects as `deploy` with its own key and runs `dance-deploy`: pull the image, restart Dansen.
 Roll back with `DANCE_IMAGE=ghcr.io/garanas/dansen:sha-<commit>` in `/opt/vault/.env`
@@ -193,7 +193,7 @@ The figures are in the image; lessons, tips and the keys of the sign-in cookie a
    echo 'command="/usr/local/bin/dance-deploy",restrict <contents of github-deploy-dance.pub>' \
        | sudo tee -a /home/deploy/.ssh/authorized_keys
    ```
-   and in Garanas/dansen on GitHub → Settings → Environments → `production` (limited to
+   and in Garanas/jipwijnia-websites on GitHub → Settings → Environments → `production` (limited to
    `deploy/production`) the secrets `DEPLOY_SSH_KEY` (the private key), `DEPLOY_HOST` and
    `DEPLOY_KNOWN_HOSTS` (the same values as for the vault). Delete both key files afterwards.
 

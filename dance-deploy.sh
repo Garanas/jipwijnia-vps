@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Updates Dansen to the latest image. The forced command of the deploy key that the
-# dansen workflow uses (Garanas/dansen, .github/workflows/docker.yml):
+# Dansen workflow uses (Garanas/jipwijnia-websites, .github/workflows/docker.yml):
 # setup.sh installs it root-owned as /usr/local/bin/dance-deploy, and the key's line in
 # /home/deploy/.ssh/authorized_keys runs nothing else, whatever the client asks for:
 #

@@ -1,5 +1,5 @@
 # Everything that runs on the VPS: Traefik in front (HTTPS with Let's Encrypt, HTTP → HTTPS), the
-# replay vault (github.com/Garanas/faf-workshop), Dansen (github.com/Garanas/dansen),
+# replay vault (github.com/Garanas/faf-workshop), Dansen (github.com/Garanas/jipwijnia-websites),
 # GoatCounter and error pages. Other sites, such as
 # jipwijnia.nl, join as extra services with their own traefik.* labels. See README.md.
 #
