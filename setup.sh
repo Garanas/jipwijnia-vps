@@ -11,10 +11,10 @@
 #   - firewall: only SSH (rate limited), HTTP and HTTPS; automatic security updates (Ubuntu and
 #     Docker Engine) with a nightly reboot when one needs it; 2 GB swap
 #   - Docker Engine + compose plugin, with log rotation and no-new-privileges for every container
-#   - a "deploy" user for GitHub Actions whose keys may only run vault-deploy and dance-deploy
-#     (vault-deploy.sh, dance-deploy.sh), as root through a sudo rule
+#   - a "deploy" user for GitHub Actions whose keys may only run vault-deploy, dance-deploy
+#     and cv-deploy (the .sh files of those names), as root through a sudo rule
 #   - /opt/vault with compose.yaml, traefik-dynamic.yaml and .env (see the steps at the end)
-#   - a weekly timer that pulls new images for everything but the vault and Dansen (stack-update.sh)
+#   - a weekly timer that pulls new images for everything but the vault, Dansen and the cv (stack-update.sh)
 #   - a nightly timer that packs Dansen's database and photos into /var/backups/dansen (dance-backup.sh)
 
 set -euo pipefail
@@ -150,14 +150,14 @@ usermod -aG docker "$USER_NAME"
 
 step "Deploy user for GitHub Actions"
 # Logs in with one key per site, each forced to that site's deploy script (vault-deploy, see
-# vault-deploy.sh; dance-deploy, see dance-deploy.sh), which runs itself as root through its sudo
+# vault-deploy.sh; likewise dance-deploy and cv-deploy), which runs itself as root through its sudo
 # rule below, with no arguments. The scripts, the rules and the authorized_keys file are root-owned,
 # so the user cannot change what its keys are allowed to do. It is not in the docker group: a key
 # added without a forced command gives an unprivileged shell, not root.
 if ! id deploy &>/dev/null; then
     adduser --disabled-password --gecos "" deploy
 fi
-for script in vault-deploy dance-deploy; do
+for script in vault-deploy dance-deploy cv-deploy; do
     curl -fsSL "$RAW/$script.sh" -o "/usr/local/bin/$script"
     chown root:root "/usr/local/bin/$script"
     chmod 755 "/usr/local/bin/$script"
@@ -193,7 +193,7 @@ chown root:root /usr/local/bin/stack-update
 chmod 755 /usr/local/bin/stack-update
 cat > /etc/systemd/system/stack-update.service <<'EOF'
 [Unit]
-Description=Pull new images for the stack in /opt/vault (all but the vault and Dansen) and restart them
+Description=Pull new images for the stack in /opt/vault (all but the vault, Dansen and the cv) and restart them
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target
