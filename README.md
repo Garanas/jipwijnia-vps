@@ -26,6 +26,8 @@ visitor's browser and only serves files. Measured: Traefik ~30 MB, the vault ~20
 | `cv-deploy.sh` | The same for the cv: installed as `/usr/local/bin/cv-deploy`, the only command the cv's deploy key may run. |
 | `stack-update.sh` | Pulls new images for everything but the vault, Dansen, Koken and the cv and restarts what changed; installed as `/usr/local/bin/stack-update`, run weekly by `stack-update.timer`. |
 | `site-backup.sh` | Packs the newest database copy and the photos of Dansen and Koken into `/var/backups/dansen` and `/var/backups/koken`; installed as `/usr/local/bin/site-backup`, run nightly by `site-backup.timer`. See Backups. |
+| `stack-status.sh` | Shows load, memory, disk, containers and backups; installed as `/usr/local/bin/stack-status`. See How the server is doing. |
+| `new-deploy-key.sh` | Makes or replaces a site's deploy key; runs on your own machine. See Deploy keys. |
 | `compose.local.yaml` | Override to try the stack on your own machine, without Let's Encrypt. |
 
 **Never commit secrets.** This repository is public: `.env` is gitignored, keys live in GitHub
@@ -124,6 +126,19 @@ docker compose pull && docker compose up -d
 This stays manual on purpose: a compose file can mount the host, so it is not for a CI key. A
 service that leaves a network behind (e.g. after a rename) needs a `docker network rm vault_<name>`.
 
+## How the server is doing
+
+On the server, `sudo stack-status`. It only reads, and shows no settings or secrets. What to look at:
+
+- **Memory**: `available` is what is really left; `free` is always low, because Linux uses what is spare as cache.
+- **Swapping now**: `si` and `so`, leaving out the first line (the average since the last boot). Now and then is fine;
+  above 0 all the time means too little memory. Swap that is merely in use is no problem.
+- **Out of memory**: anything but `never` means a process was killed, the server's or a container's at its `mem_limit`.
+- **Load**: the three averages, over 1, 5 and 15 minutes. Longer above the number of CPUs: work is waiting.
+- **Disk**: above 80%, see under Docker's storage what is reclaimable. `docker image prune -a` removes every image
+  no container uses, also the older ones to roll back to; those are still on GHCR.
+- **Containers**: all `Up`, and `(healthy)` where an image checks itself.
+
 ## Releasing the vault
 
 Releases come from the faf-workshop repository: `git push origin main:deploy/production` tests,
@@ -134,27 +149,32 @@ image, restart the vault. Nothing else. The commit that is live shows in the vau
 Roll back by setting `VAULT_IMAGE=ghcr.io/garanas/faf-workshop:sha-<commit>` in `/opt/vault/.env`
 and running `docker compose up -d`; while that pin is in place, deploys keep pulling the pinned image.
 
-### Deploy key (once, or to replace it)
+### Deploy keys (once, or to replace one)
 
-1. A key pair just for GitHub, without a passphrase (on your own machine):
-   ```sh
-   ssh-keygen -t ed25519 -N "" -C github-deploy -f github-deploy
-   ```
-2. On the server, restrict the key to that one command. The file must be called exactly
-   `authorized_keys`. It also holds the keys of Dansen, Koken and the cv: add the line with `tee -a`, and to replace a key,
-   edit the file (`sudo nano /home/deploy/.ssh/authorized_keys`) rather than overwriting it:
-   ```sh
-   echo 'command="/usr/local/bin/vault-deploy",restrict <contents of github-deploy.pub>' \
-       | sudo tee -a /home/deploy/.ssh/authorized_keys
-   ```
-3. faf-workshop on GitHub → Settings → Environments → `production` (limited to the
-   `deploy/production` branch), three environment **secrets**:
-   - `DEPLOY_SSH_KEY`: the contents of `github-deploy` (the private key);
-   - `DEPLOY_HOST`: `37.97.229.165`;
-   - `DEPLOY_KNOWN_HOSTS`: the output of `ssh-keyscan -t ed25519 37.97.229.165`, after checking its
-     fingerprint against `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server
-     (currently `SHA256:U2iklDQJd4lLVa5BtQpqExV1J1wiSnP3a+/j/DBR0mo`).
-4. Delete both key files from your machine; GitHub holds the only copy.
+Every site has its own key, which may only run that site's deploy script. `new-deploy-key.sh` makes one, or replaces
+it, on your own machine (on Windows in Git Bash), with `gh` signed in:
+
+```sh
+bash new-deploy-key.sh vault    # or dansen, koken, home (the cv)
+```
+
+1. The GitHub environment must exist, limited to the branch that deploys:
+
+   | Site | Repository | Environment | Branch | Runs on the server |
+   |---|---|---|---|---|
+   | `vault` | faf-workshop | `production` | `deploy/production` | `vault-deploy` |
+   | `dansen` | jipwijnia-websites | `dansen` | `deploy/dansen` | `dance-deploy` |
+   | `koken` | jipwijnia-websites | `koken` | `deploy/koken` | `koken-deploy` |
+   | `home` | jipwijnia-websites | `home` | `deploy/home` | `cv-deploy` |
+
+2. The script checks the server's host key, puts `DEPLOY_SSH_KEY`, `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` in that
+   environment and deletes the key files: GitHub holds the only copy. Keep these secrets out of the repository's
+   own: every site without a key would use them.
+3. It prints a command for the server, which replaces the site's line in `/home/deploy/.ssh/authorized_keys` and leaves
+   the others alone. Until it has run, the site cannot deploy.
+
+After a reinstall the server has a new host key: put the fingerprint from
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, read on the server itself, in the script, and run it for every site.
 
 Troubleshooting: `Permission denied (publickey)` in the deploy job → on the server,
 `sudo journalctl -u ssh --since "30 min ago" | grep deploy` and
@@ -194,15 +214,8 @@ are in the `dance-data` volume. A new image runs its database migrations when it
    `DANCE_ADMIN_PASSWORD_HASH='pbkdf2-sha256$210000$…'`, plus `DANCE_HOST` and `DANCE_IMAGE`
    from `.env.example`.
 5. Roll out `compose.yaml` as under [Changing the stack](#changing-the-stack).
-6. Its own deploy key, as for the vault:
-   `ssh-keygen -t ed25519 -N "" -C github-deploy-dance -f github-deploy-dance`, then on the server
-   ```sh
-   echo 'command="/usr/local/bin/dance-deploy",restrict <contents of github-deploy-dance.pub>' \
-       | sudo tee -a /home/deploy/.ssh/authorized_keys
-   ```
-   and in Garanas/jipwijnia-websites on GitHub → Settings → Environments → `dansen` (limited to
-   `deploy/dansen`) the secrets `DEPLOY_SSH_KEY` (the private key), `DEPLOY_HOST` and
-   `DEPLOY_KNOWN_HOSTS` (the same values as for the vault). Delete both key files afterwards.
+6. Its own deploy key: on your own machine, in Git Bash: `bash new-deploy-key.sh dansen` (see
+   [Deploy keys](#deploy-keys-once-or-to-replace-one)), then run the command it prints on the server.
 
 ## Releasing Koken
 
@@ -236,22 +249,9 @@ In this order: an image that cannot be pulled makes `docker compose pull` fail f
    cd /opt/vault && docker compose pull && docker compose up -d
    docker compose ps koken && curl -fsS https://koken.jipwijnia.nl/healthz
    ```
-7. Its own deploy key, on your own machine. The last line prints what goes on the server:
-   ```sh
-   ssh-keygen -t ed25519 -N "" -C github-deploy-koken -f github-deploy-koken
-   gh secret set DEPLOY_SSH_KEY --repo Garanas/jipwijnia-websites --env koken < github-deploy-koken
-   gh secret set DEPLOY_HOST --repo Garanas/jipwijnia-websites --env koken --body 37.97.229.165
-   ssh-keyscan -t ed25519 37.97.229.165 > known-hosts-vps
-   ssh-keygen -lf known-hosts-vps    # must be the fingerprint under Deploy key above
-   gh secret set DEPLOY_KNOWN_HOSTS --repo Garanas/jipwijnia-websites --env koken < known-hosts-vps
-   cat github-deploy-koken.pub
-   ```
-   On the server:
-   ```sh
-   echo 'command="/usr/local/bin/koken-deploy",restrict <contents of github-deploy-koken.pub>' \
-       | sudo tee -a /home/deploy/.ssh/authorized_keys
-   ```
-   Delete the key files, then run the failed job again: GitHub → Actions → Koken image → Re-run failed jobs.
+7. Its own deploy key: on your own machine, in Git Bash: `bash new-deploy-key.sh koken` (see
+   [Deploy keys](#deploy-keys-once-or-to-replace-one)), then run the command it prints on the server.
+   Then run the failed job again: GitHub → Actions → Koken image → Re-run failed jobs.
 
 ## Releasing the cv
 
@@ -279,14 +279,8 @@ back undoes the move.
    ```
    To see it in a browser first, put `37.97.229.165 jipwijnia.nl` in your own hosts file for a moment.
 3. Keep a copy of what is on the old hosting, if you want it.
-4. Its own deploy key: `ssh-keygen -t ed25519 -N "" -C github-deploy-cv -f github-deploy-cv`, then on the server
-   ```sh
-   echo 'command="/usr/local/bin/cv-deploy",restrict <contents of github-deploy-cv.pub>' \
-       | sudo tee -a /home/deploy/.ssh/authorized_keys
-   ```
-   and in Garanas/jipwijnia-websites on GitHub → Settings → Environments → `home` (limited to `deploy/home`) the secrets
-   `DEPLOY_SSH_KEY` (the private key), `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` (the same values as for the vault).
-   Delete both key files afterwards.
+4. Its own deploy key: on your own machine, in Git Bash: `bash new-deploy-key.sh home` (see
+   [Deploy keys](#deploy-keys-once-or-to-replace-one)), then run the command it prints on the server.
 5. DNS at TransIP: change the `A` record of `@` to `37.97.229.165` and its `AAAA` record to
    `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d`. Leave `MX`, `TXT` and `www` (a `CNAME` to `@`) alone.
 6. Traefik asked for the certificate when the site started, before the name pointed here, and was refused. Once

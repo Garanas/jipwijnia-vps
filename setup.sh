@@ -16,6 +16,7 @@
 #   - /opt/vault with compose.yaml, traefik-dynamic.yaml and .env (see the steps at the end)
 #   - a weekly timer that pulls new images for everything but the vault, Dansen, Koken and the cv (stack-update.sh)
 #   - a nightly timer that packs the databases and photos of Dansen and Koken into /var/backups (site-backup.sh)
+#   - the command stack-status, which shows how the server is doing (stack-status.sh)
 
 set -euo pipefail
 
@@ -185,6 +186,11 @@ fi
 chown "$USER_NAME:$USER_NAME" "$STACK_DIR/compose.yaml" "$STACK_DIR/traefik-dynamic.yaml" "$STACK_DIR/.env"
 # Only yours: settings may hold secrets. Deploys read it as root.
 chmod 600 "$STACK_DIR/.env"
+
+step "Status command"
+curl -fsSL "$RAW/stack-status.sh" -o /usr/local/bin/stack-status
+chown root:root /usr/local/bin/stack-status
+chmod 755 /usr/local/bin/stack-status
 
 step "Weekly image updates"
 # Security fixes arrive as new images under the same tags; see stack-update.sh.
