@@ -1,6 +1,6 @@
 # jipwijnia-vps
 
-Configuration of the VPS behind `*.jipwijnia.nl`: one Docker Compose stack with Traefik in front
+Configuration of the VPS behind `jipwijnia.nl` and `*.jipwijnia.nl`: one Docker Compose stack with Traefik in front
 (HTTPS via Let's Encrypt) and the sites behind it.
 
 | Site | What | Source |
@@ -8,6 +8,7 @@ Configuration of the VPS behind `*.jipwijnia.nl`: one Docker Compose stack with 
 | https://vault.jipwijnia.nl | Replay vault for Supreme Commander: Forged Alliance Forever | [Garanas/faf-workshop](https://github.com/Garanas/faf-workshop) (image `ghcr.io/garanas/faf-workshop`) |
 | https://dansen.jipwijnia.nl | Dansen: salsa and bachata figures count by count, with lessons and tips | [Garanas/jipwijnia-websites](https://github.com/Garanas/jipwijnia-websites), `src/Dansen` (image `ghcr.io/garanas/dansen`) |
 | https://koken.jipwijnia.nl | Koken: recipes, searched by ingredient, and a shopping list | [Garanas/jipwijnia-websites](https://github.com/Garanas/jipwijnia-websites), `src/Koken` (image `ghcr.io/garanas/koken`) |
+| https://jipwijnia.nl | The cv, links to the other sites, and tools for developers. `www.` redirects to it | The same repository, `src/Cv` (image `ghcr.io/garanas/cv`) |
 | https://stats.jipwijnia.nl | Visitor statistics ([GoatCounter](https://www.goatcounter.com)): no cookies, no personal data | `arp242/goatcounter` |
 
 The server: TransIP VPS (1 vCPU, 1 GB), Ubuntu 26.04 LTS. Plenty: the vault parses replays in the
@@ -15,14 +16,15 @@ visitor's browser and only serves files. Measured: Traefik ~30 MB, the vault ~20
 
 | File | What |
 |---|---|
-| `compose.yaml` | The stack: Traefik (HTTP → HTTPS, a certificate per host name) with a read-only Docker socket proxy, the vault, Dansen, Koken, GoatCounter, error pages. Lives in `/opt/vault` on the server. |
+| `compose.yaml` | The stack: Traefik (HTTP → HTTPS, a certificate per host name) with a read-only Docker socket proxy, the vault, Dansen, Koken, the cv, GoatCounter, error pages. Lives in `/opt/vault` on the server. |
 | `.env.example` | Settings next to `compose.yaml` (`ACME_EMAIL`, host names, the images, and the password hashes of Dansen and Koken). The real `.env` exists only on the server. |
 | `setup.sh` | One-time setup of a fresh Ubuntu VPS: admin user, SSH keys only, firewall, automatic updates, swap, Docker, the `deploy` user, `/opt/vault`, weekly image updates, nightly backups of Dansen and Koken. Safe to run again. |
 | `traefik-dynamic.yaml` | Traefik settings that belong to no single site: security headers (HSTS), compression and error pages on every site, a 404 page for unknown host names. Next to `compose.yaml` on the server. |
 | `vault-deploy.sh` | Pulls the vault image and restarts it; installed as `/usr/local/bin/vault-deploy`, the only command the deploy key may run (as root, through a sudo rule). |
 | `dance-deploy.sh` | The same for Dansen: installed as `/usr/local/bin/dance-deploy`, the only command Dansen's deploy key may run. |
 | `koken-deploy.sh` | The same for Koken: `/usr/local/bin/koken-deploy`. |
-| `stack-update.sh` | Pulls new images for everything but the vault, Dansen and Koken and restarts what changed; installed as `/usr/local/bin/stack-update`, run weekly by `stack-update.timer`. |
+| `cv-deploy.sh` | The same for the cv: installed as `/usr/local/bin/cv-deploy`, the only command the cv's deploy key may run. |
+| `stack-update.sh` | Pulls new images for everything but the vault, Dansen, Koken and the cv and restarts what changed; installed as `/usr/local/bin/stack-update`, run weekly by `stack-update.timer`. |
 | `site-backup.sh` | Packs the newest database copy and the photos of Dansen and Koken into `/var/backups/dansen` and `/var/backups/koken`; installed as `/usr/local/bin/site-backup`, run nightly by `site-backup.timer`. See Backups. |
 | `compose.local.yaml` | Override to try the stack on your own machine, without Let's Encrypt. |
 
@@ -34,14 +36,14 @@ server runs, so a ruleset protects it: no force-pushes, no deletion.
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up -d
-# http://vault.localhost, Dansen at http://dansen.localhost, Koken at http://koken.localhost, GoatCounter at http://stats.localhost
+# http://vault.localhost, Dansen at http://dansen.localhost, Koken at http://koken.localhost, the cv at http://cv.localhost, GoatCounter at http://stats.localhost
 docker compose -f compose.yaml -f compose.local.yaml down
 ```
 
 To try an unreleased vault, build it in faf-workshop (`docker build -t faf-workshop:local .`) and
 start with `VAULT_IMAGE=faf-workshop:local`. For Dansen, build in jipwijnia-websites
 (`docker build -f src/Dansen/Dockerfile -t dansen:local .`) and use `DANCE_IMAGE=dansen:local`;
-for Koken `src/Koken/Dockerfile` and `KOKEN_IMAGE=koken:local`.
+for Koken `src/Koken/Dockerfile` and `KOKEN_IMAGE=koken:local`, for the cv `src/Cv/Dockerfile` and `CV_IMAGE=cv:local`.
 
 ## First-time server setup
 
@@ -62,9 +64,9 @@ for Koken `src/Koken/Dockerfile` and `KOKEN_IMAGE=koken:local`.
    ```
    Keep the session open until `ssh vps` works in a second terminal. Log in again before using
    `docker` (the group membership is new), and `sudo reboot` if `/var/run/reboot-required` exists.
-3. **DNS** at TransIP: `A` and `AAAA` records for `vault`, `dansen`, `koken` and `stats` pointing at the VPS
-   (`37.97.229.165`, `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d`). Leave `@`, `www` and `MX` alone: the
-   website and mail stay where they are.
+3. **DNS** at TransIP: `A` and `AAAA` records for `@`, `vault`, `dansen`, `koken` and `stats` pointing at the VPS
+   (`37.97.229.165`, `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d`). `www` is a `CNAME` to `@` and follows. Leave `MX` and the `TXT` records alone: the mail
+   stays at TransIP.
 4. **Stack**: fill in `ACME_EMAIL` in `/opt/vault/.env`. Create the GoatCounter site and your
    account *before* the first start, so nobody else can open its setup wizard (it asks for a
    password), then start everything:
@@ -74,7 +76,7 @@ for Koken `src/Koken/Dockerfile` and `KOKEN_IMAGE=koken:local`.
    docker compose up -d
    ```
    Traefik requests a certificate per host name on the first HTTPS request.
-5. **Deploy keys** for the vault, Dansen and Koken, and the administrator passwords of the last two: see below.
+5. **Deploy keys** for the vault, Dansen, Koken and the cv, and the administrator passwords of Dansen and Koken: see below.
 
 What `setup.sh` leaves you with: SSH with keys only (`MaxAuthTries 3`, no root, only members of
 `sudo` and `deploy`), `ufw` allowing only 22 (rate limited), 80 and 443, unattended upgrades for
@@ -88,15 +90,15 @@ How the stack is locked down:
   the Docker socket itself would make a Traefik bug root on the host.
 - Each site shares a network only with Traefik, not with the other sites. The networks Traefik is
   published from have IPv6, so IPv6 visitors keep their own address (rate limits, statistics).
-- The vault, Dansen and Koken run as UID 1654, read-only (the last two write only to their data volume), without
+- The vault, Dansen, Koken and the cv run as UID 1654, read-only (Dansen and Koken write only to their data volume), without
   capabilities, whatever their images say: the image is the part CI can change.
 - Every site gets HSTS (HTTPS only, for a year), `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY` and a `Referrer-Policy` from `traefik-dynamic.yaml`. Only the
-  subdomains on this server: `jipwijnia.nl` itself is elsewhere.
+  host names on this server, without `includeSubDomains`.
 - The `deploy` user is not in the `docker` group; its keys run `vault-deploy`,
-  `dance-deploy` and `koken-deploy` as root through `/etc/sudoers.d/` (those paths, no arguments). A key added without
+  `dance-deploy`, `koken-deploy` and `cv-deploy` as root through `/etc/sudoers.d/` (those paths, no arguments). A key added without
   `command=` would give an ordinary shell, not root.
-- `stack-update.timer` pulls new images for every service but the vault, Dansen and Koken on Sunday at 04:00
+- `stack-update.timer` pulls new images for every service but the vault, Dansen, Koken and the cv on Sunday at 04:00
   (`systemctl list-timers stack-update`, `journalctl -u stack-update`). Unattended upgrades do not
   touch images. Moving to a new minor version (e.g. `traefik:v3.8`) is a change to `compose.yaml`.
 
@@ -139,7 +141,7 @@ and running `docker compose up -d`; while that pin is in place, deploys keep pul
    ssh-keygen -t ed25519 -N "" -C github-deploy -f github-deploy
    ```
 2. On the server, restrict the key to that one command. The file must be called exactly
-   `authorized_keys`. It also holds the keys of Dansen and Koken: add the line with `tee -a`, and to replace a key,
+   `authorized_keys`. It also holds the keys of Dansen, Koken and the cv: add the line with `tee -a`, and to replace a key,
    edit the file (`sudo nano /home/deploy/.ssh/authorized_keys`) rather than overwriting it:
    ```sh
    echo 'command="/usr/local/bin/vault-deploy",restrict <contents of github-deploy.pub>' \
@@ -212,6 +214,7 @@ and `docker compose up -d koken`. The recipes, photos and cookie keys are in the
 ### First time
 
 In this order: an image that cannot be pulled makes `docker compose pull` fail for the whole stack.
+`compose.yaml` also names the cv, so its image must exist and be public too (step 1 of [Releasing the cv](#releasing-the-cv)).
 
 1. DNS at TransIP: `A` `37.97.229.165` and `AAAA` `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d` for `koken`.
    Without them the name falls back to TransIP's own server, and Let's Encrypt refuses the certificate.
@@ -250,6 +253,51 @@ In this order: an image that cannot be pulled makes `docker compose pull` fail f
    ```
    Delete the key files, then run the failed job again: GitHub → Actions → Koken image → Re-run failed jobs.
 
+## Releasing the cv
+
+Like Dansen, from the same repository: `git push origin main:deploy/cv` tests, builds and pushes
+`ghcr.io/garanas/cv:latest` and `:sha-<commit>`, then its `deploy` job connects as `deploy` with its own key and runs
+`cv-deploy`. Roll back with `CV_IMAGE=ghcr.io/garanas/cv:sha-<commit>` in `/opt/vault/.env` and
+`docker compose up -d cv`. The text of the cv is in the image (`src/Cv/Cv.Server/Content/cv.yaml`); there is no volume.
+
+### First time
+
+`jipwijnia.nl` is hosted at TransIP until step 5. Until then visitors notice nothing, and setting the DNS records
+back undoes the move.
+
+1. Release once (`git push origin main:deploy/cv`) and make the package `cv` public on GitHub, or
+   `docker compose pull` fails for the whole stack; the same goes for the image of Koken. The deploy job fails until step 4 is done, which is fine.
+2. On the server, rerun `setup.sh` (it installs `cv-deploy` and its sudo rule, and fetches `compose.yaml`):
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/Garanas/jipwijnia-vps/main/setup.sh -o setup.sh
+   sudo bash setup.sh willemwijnia
+   ```
+   Then start the site and look at it before anybody else does:
+   ```sh
+   cd /opt/vault && docker compose pull && docker compose up -d
+   curl -sk --resolve jipwijnia.nl:443:127.0.0.1 https://jipwijnia.nl/healthz    # ok
+   ```
+   To see it in a browser first, put `37.97.229.165 jipwijnia.nl` in your own hosts file for a moment.
+3. Keep a copy of what is on the old hosting, if you want it.
+4. Its own deploy key: `ssh-keygen -t ed25519 -N "" -C github-deploy-cv -f github-deploy-cv`, then on the server
+   ```sh
+   echo 'command="/usr/local/bin/cv-deploy",restrict <contents of github-deploy-cv.pub>' \
+       | sudo tee -a /home/deploy/.ssh/authorized_keys
+   ```
+   and in Garanas/jipwijnia-websites on GitHub → Settings → Environments → `cv` (limited to `deploy/cv`) the secrets
+   `DEPLOY_SSH_KEY` (the private key), `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` (the same values as for the vault).
+   Delete both key files afterwards.
+5. DNS at TransIP: change the `A` record of `@` to `37.97.229.165` and its `AAAA` record to
+   `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d`. Leave `MX`, `TXT` and `www` (a `CNAME` to `@`) alone.
+6. Traefik asked for the certificate when the site started, before the name pointed here, and was refused. Once
+   `dig +short jipwijnia.nl` gives the new address, make it ask again:
+   ```sh
+   cd /opt/vault && docker compose restart traefik
+   curl -fsS https://jipwijnia.nl/healthz && curl -sI https://www.jipwijnia.nl | grep -i location
+   ```
+7. Run the cv workflow again on GitHub (Actions → Cv image → Run workflow, branch `deploy/cv`) to see the deploy
+   job succeed.
+
 ## Adding a site
 
 Add a service with its own labels and its own network, and add that network to Traefik's
@@ -258,7 +306,7 @@ Add a service with its own labels and its own network, and add that network to T
 ```yaml
 services:
   traefik:
-    networks: [socket, vault, dance, koken, stats, errors, website]   # the existing ones, plus the new one
+    networks: [socket, vault, dance, koken, cv, stats, errors, website]   # the existing ones, plus the new one
 
   website:
     image: nginx:alpine
@@ -268,7 +316,7 @@ services:
     networks: [website]
     labels:
       traefik.enable: "true"
-      traefik.http.routers.website.rule: Host(`jipwijnia.nl`) || Host(`www.jipwijnia.nl`)
+      traefik.http.routers.website.rule: Host(`website.jipwijnia.nl`)
       traefik.http.routers.website.entrypoints: websecure
 
 networks:

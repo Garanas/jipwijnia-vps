@@ -1,7 +1,7 @@
 # Everything that runs on the VPS: Traefik in front (HTTPS with Let's Encrypt, HTTP → HTTPS), the
-# replay vault (github.com/Garanas/faf-workshop), Dansen and Koken (github.com/Garanas/jipwijnia-websites),
-# GoatCounter and error pages. Other sites, such as
-# jipwijnia.nl, join as extra services with their own traefik.* labels. See README.md.
+# replay vault (github.com/Garanas/faf-workshop), Dansen, Koken and the cv on jipwijnia.nl
+# (all three github.com/Garanas/jipwijnia-websites), GoatCounter and error pages. Other sites join as
+# extra services with their own traefik.* labels. See README.md.
 #
 #   cp .env.example .env    # once, then fill it in
 #   docker compose pull && docker compose up -d
@@ -37,7 +37,7 @@ services:
     configs:
       - source: traefik-dynamic
         target: /etc/traefik/dynamic.yaml
-    networks: [socket, vault, dance, koken, stats, errors]
+    networks: [socket, vault, dance, koken, cv, stats, errors]
     depends_on: [socket-proxy]
     read_only: true
     cap_drop: [ALL]
@@ -136,6 +136,39 @@ services:
       traefik.http.routers.koken.entrypoints: websecure
       traefik.http.services.koken.loadbalancer.server.port: "8080"
 
+  # jipwijnia.nl itself: the cv, links to the other sites and tools for developers. Everything is in
+  # the image: no data, no volume.
+  cv:
+    image: ${CV_IMAGE:-ghcr.io/garanas/cv:latest}
+    restart: unless-stopped
+    environment:
+      # Trust X-Forwarded-For/-Proto from Traefik: the container publishes no ports and shares its
+      # network only with Traefik. The addresses in the pages for search engines follow from it.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+    # Same restrictions as the vault.
+    user: "1654:1654"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    networks: [cv]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.cv.rule: Host(`${CV_HOST:-jipwijnia.nl}`)
+      traefik.http.routers.cv.entrypoints: websecure
+      traefik.http.routers.cv.service: cv
+      # www goes to the same page without it, so search engines see one site.
+      traefik.http.routers.cv-www.rule: Host(`www.${CV_HOST:-jipwijnia.nl}`)
+      traefik.http.routers.cv-www.entrypoints: websecure
+      traefik.http.routers.cv-www.service: cv
+      traefik.http.routers.cv-www.middlewares: cv-without-www
+      # $$ is how Compose writes one $.
+      traefik.http.middlewares.cv-without-www.redirectregex.regex: ^https?://www\.(.+)
+      traefik.http.middlewares.cv-without-www.redirectregex.replacement: https://$${1}
+      traefik.http.middlewares.cv-without-www.redirectregex.permanent: "true"
+      traefik.http.services.cv.loadbalancer.server.port: "8080"
+
   # Visitor statistics (goatcounter.com): no cookies, no personal data, SQLite in a volume.
   # The vault and Dansen count themselves into the same site (Analytics:GoatCounter in their
   # appsettings.Production.json); Dansen's paths start with /dansen.
@@ -191,6 +224,8 @@ networks:
   dance:
     enable_ipv6: true
   koken:
+    enable_ipv6: true
+  cv:
     enable_ipv6: true
   stats:
     enable_ipv6: true
