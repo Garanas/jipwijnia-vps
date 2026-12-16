@@ -7,7 +7,8 @@
 # URI points at vault.jipwijnia.nl. Dansen is at http://dansen.localhost; signing in to its beheer
 # page needs https://dansen.localhost (the cookie is Secure). Try an unreleased Dansen with
 # DANCE_IMAGE=dansen:local (docker build -f src/Dansen/Dockerfile -t dansen:local . in the
-# jipwijnia-websites repository). Try an unreleased vault with VAULT_IMAGE=faf-workshop:local.
+# jipwijnia-websites repository). Koken works the same: http://koken.localhost, KOKEN_IMAGE=koken:local,
+# src/Koken/Dockerfile. Try an unreleased vault with VAULT_IMAGE=faf-workshop:local.
 
 services:
   traefik:
@@ -37,6 +38,13 @@ services:
       traefik.http.routers.dance-http.entrypoints: web
       traefik.http.routers.dance-http.service: dance
 
+  koken:
+    labels:
+      traefik.http.routers.koken.rule: Host(`koken.localhost`)
+      traefik.http.routers.koken-http.rule: Host(`koken.localhost`)
+      traefik.http.routers.koken-http.entrypoints: web
+      traefik.http.routers.koken-http.service: koken
+
   goatcounter:
     labels:
       traefik.http.routers.stats.rule: Host(`stats.localhost`)
@@ -49,6 +57,8 @@ networks:
   vault:
     enable_ipv6: false
   dance:
+    enable_ipv6: false
+  koken:
     enable_ipv6: false
   stats:
     enable_ipv6: false

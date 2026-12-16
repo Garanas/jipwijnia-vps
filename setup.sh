@@ -11,11 +11,11 @@
 #   - firewall: only SSH (rate limited), HTTP and HTTPS; automatic security updates (Ubuntu and
 #     Docker Engine) with a nightly reboot when one needs it; 2 GB swap
 #   - Docker Engine + compose plugin, with log rotation and no-new-privileges for every container
-#   - a "deploy" user for GitHub Actions whose keys may only run vault-deploy and dance-deploy
-#     (vault-deploy.sh, dance-deploy.sh), as root through a sudo rule
+#   - a "deploy" user for GitHub Actions whose keys may only run vault-deploy, dance-deploy and
+#     koken-deploy (the scripts of those names), as root through a sudo rule
 #   - /opt/vault with compose.yaml, traefik-dynamic.yaml and .env (see the steps at the end)
-#   - a weekly timer that pulls new images for everything but the vault and Dansen (stack-update.sh)
-#   - a nightly timer that packs Dansen's database and photos into /var/backups/dansen (dance-backup.sh)
+#   - a weekly timer that pulls new images for everything but the vault, Dansen and Koken (stack-update.sh)
+#   - a nightly timer that packs the databases and photos of Dansen and Koken into /var/backups (site-backup.sh)
 
 set -euo pipefail
 
@@ -150,14 +150,14 @@ usermod -aG docker "$USER_NAME"
 
 step "Deploy user for GitHub Actions"
 # Logs in with one key per site, each forced to that site's deploy script (vault-deploy, see
-# vault-deploy.sh; dance-deploy, see dance-deploy.sh), which runs itself as root through its sudo
+# vault-deploy.sh; likewise dance-deploy and koken-deploy), which runs itself as root through its sudo
 # rule below, with no arguments. The scripts, the rules and the authorized_keys file are root-owned,
 # so the user cannot change what its keys are allowed to do. It is not in the docker group: a key
 # added without a forced command gives an unprivileged shell, not root.
 if ! id deploy &>/dev/null; then
     adduser --disabled-password --gecos "" deploy
 fi
-for script in vault-deploy dance-deploy; do
+for script in vault-deploy dance-deploy koken-deploy; do
     curl -fsSL "$RAW/$script.sh" -o "/usr/local/bin/$script"
     chown root:root "/usr/local/bin/$script"
     chmod 755 "/usr/local/bin/$script"
@@ -193,7 +193,7 @@ chown root:root /usr/local/bin/stack-update
 chmod 755 /usr/local/bin/stack-update
 cat > /etc/systemd/system/stack-update.service <<'EOF'
 [Unit]
-Description=Pull new images for the stack in /opt/vault (all but the vault and Dansen) and restart them
+Description=Pull new images for the stack in /opt/vault (all but the vault, Dansen and Koken) and restart them
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target
@@ -214,25 +214,25 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
-step "Nightly Dansen backups"
-# The site writes a copy of its database every day; this packs the newest with the photos, off the
-# volume, in /var/backups/dansen (30 days). See dance-backup.sh and Backups in README.md.
-curl -fsSL "$RAW/dance-backup.sh" -o /usr/local/bin/dance-backup
-chown root:root /usr/local/bin/dance-backup
-chmod 755 /usr/local/bin/dance-backup
-cat > /etc/systemd/system/dance-backup.service <<'EOF'
+step "Nightly backups of Dansen and Koken"
+# The sites write a copy of their database every day; this packs the newest with the photos, off the
+# volumes, in /var/backups/<site> (30 days). See site-backup.sh and Backups in README.md.
+curl -fsSL "$RAW/site-backup.sh" -o /usr/local/bin/site-backup
+chown root:root /usr/local/bin/site-backup
+chmod 755 /usr/local/bin/site-backup
+cat > /etc/systemd/system/site-backup.service <<'EOF'
 [Unit]
-Description=Pack Dansen's database and photos into /var/backups/dansen
+Description=Pack the databases and photos of Dansen and Koken into /var/backups
 Requires=docker.service
 After=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/dance-backup
+ExecStart=/usr/local/bin/site-backup
 EOF
-cat > /etc/systemd/system/dance-backup.timer <<'EOF'
+cat > /etc/systemd/system/site-backup.timer <<'EOF'
 [Unit]
-Description=Nightly backup of Dansen
+Description=Nightly backup of Dansen and Koken
 
 [Timer]
 OnCalendar=*-*-* 05:15:00
@@ -241,8 +241,13 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+# Its name when it was Dansen's alone.
+if [[ -f /etc/systemd/system/dance-backup.timer ]]; then
+    systemctl disable --now dance-backup.timer
+    rm -f /etc/systemd/system/dance-backup.{timer,service} /usr/local/bin/dance-backup
+fi
 systemctl daemon-reload
-systemctl enable --now stack-update.timer dance-backup.timer
+systemctl enable --now stack-update.timer site-backup.timer
 
 cat <<EOF
 
