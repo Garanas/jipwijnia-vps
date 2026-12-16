@@ -82,8 +82,9 @@ services:
       traefik.http.routers.vault.entrypoints: websecure
       traefik.http.services.vault.loadbalancer.server.port: "8080"
 
-  # Dansen: salsa and bachata figures count by count. The figures are in the image; lessons and tips
-  # are in SQLite on the dance-data volume, with the keys of the administrator's sign-in cookie.
+  # Dansen: salsa and bachata figures count by count. The figures are in the image; the diary,
+  # lessons and tips (SQLite) and the photos are on the dance-data volume, with the keys of the
+  # administrator's sign-in cookie.
   dance:
     image: ${DANCE_IMAGE:-ghcr.io/garanas/dansen:latest}
     restart: unless-stopped

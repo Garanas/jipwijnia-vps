@@ -11,10 +11,10 @@
 #   - firewall: only SSH (rate limited), HTTP and HTTPS; automatic security updates (Ubuntu and
 #     Docker Engine) with a nightly reboot when one needs it; 2 GB swap
 #   - Docker Engine + compose plugin, with log rotation and no-new-privileges for every container
-#   - a "deploy" user for GitHub Actions whose key may only run vault-deploy (vault-deploy.sh),
-#     as root through a sudo rule
+#   - a "deploy" user for GitHub Actions whose keys may only run vault-deploy and dance-deploy
+#     (vault-deploy.sh, dance-deploy.sh), as root through a sudo rule
 #   - /opt/vault with compose.yaml, traefik-dynamic.yaml and .env (see the steps at the end)
-#   - a weekly timer that pulls new images for everything but the vault (stack-update.sh)
+#   - a weekly timer that pulls new images for everything but the vault and Dansen (stack-update.sh)
 #   - a nightly timer that packs Dansen's database and photos into /var/backups/dansen (dance-backup.sh)
 
 set -euo pipefail
@@ -249,7 +249,7 @@ cat <<EOF
 Done. Next:
   1. Log in as $USER_NAME in a NEW terminal (keep this one open until that works):
        ssh $USER_NAME@<server>
-  2. Fill in $STACK_DIR/.env (ACME_EMAIL), check that DNS for the vault host points here.
+  2. Fill in $STACK_DIR/.env (ACME_EMAIL), check that DNS for every host name in it points here.
   3. On a new server, create the GoatCounter site before the first start (see README.md), then:
        cd $STACK_DIR && docker compose up -d
 EOF

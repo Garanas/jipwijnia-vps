@@ -32,12 +32,13 @@ server runs, so a ruleset protects it: no force-pushes, no deletion.
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up -d
-# http://vault.localhost, GoatCounter at http://stats.localhost
+# http://vault.localhost, Dansen at http://dansen.localhost, GoatCounter at http://stats.localhost
 docker compose -f compose.yaml -f compose.local.yaml down
 ```
 
 To try an unreleased vault, build it in faf-workshop (`docker build -t faf-workshop:local .`) and
-start with `VAULT_IMAGE=faf-workshop:local`.
+start with `VAULT_IMAGE=faf-workshop:local`. For Dansen, build in jipwijnia-websites
+(`docker build -f src/Dansen/Dockerfile -t dansen:local .`) and use `DANCE_IMAGE=dansen:local`.
 
 ## First-time server setup
 
@@ -58,7 +59,7 @@ start with `VAULT_IMAGE=faf-workshop:local`.
    ```
    Keep the session open until `ssh vps` works in a second terminal. Log in again before using
    `docker` (the group membership is new), and `sudo reboot` if `/var/run/reboot-required` exists.
-3. **DNS** at TransIP: `A` and `AAAA` records for `vault` and `stats` pointing at the VPS
+3. **DNS** at TransIP: `A` and `AAAA` records for `vault`, `dansen` and `stats` pointing at the VPS
    (`37.97.229.165`, `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d`). Leave `@`, `www` and `MX` alone: the
    website and mail stay where they are.
 4. **Stack**: fill in `ACME_EMAIL` in `/opt/vault/.env`. Create the GoatCounter site and your
@@ -70,7 +71,7 @@ start with `VAULT_IMAGE=faf-workshop:local`.
    docker compose up -d
    ```
    Traefik requests a certificate per host name on the first HTTPS request.
-5. **Deploy key** for the vault: see below.
+5. **Deploy keys** for the vault and Dansen, and Dansen's administrator password: see below.
 
 What `setup.sh` leaves you with: SSH with keys only (`MaxAuthTries 3`, no root, only members of
 `sudo` and `deploy`), `ufw` allowing only 22 (rate limited), 80 and 443, unattended upgrades for
@@ -84,14 +85,15 @@ How the stack is locked down:
   the Docker socket itself would make a Traefik bug root on the host.
 - Each site shares a network only with Traefik, not with the other sites. The networks Traefik is
   published from have IPv6, so IPv6 visitors keep their own address (rate limits, statistics).
-- The vault runs as UID 1654, read-only, without capabilities, whatever its image says: the image is
-  the part CI can change.
-- Every site gets HSTS (HTTPS only, for a year) and `X-Content-Type-Options: nosniff` from
-  `traefik-dynamic.yaml`. Only the subdomains on this server: `jipwijnia.nl` itself is elsewhere.
-- The `deploy` user is not in the `docker` group; its key runs `vault-deploy` as root through
-  `/etc/sudoers.d/vault-deploy` (that path, no arguments). A key added without `command=` would
-  give an ordinary shell, not root.
-- `stack-update.timer` pulls new images for every service but the vault on Sunday at 04:00
+- The vault and Dansen run as UID 1654, read-only (Dansen writes only to its data volume), without
+  capabilities, whatever their images say: the image is the part CI can change.
+- Every site gets HSTS (HTTPS only, for a year), `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY` and a `Referrer-Policy` from `traefik-dynamic.yaml`. Only the
+  subdomains on this server: `jipwijnia.nl` itself is elsewhere.
+- The `deploy` user is not in the `docker` group; its keys run `vault-deploy` and
+  `dance-deploy` as root through `/etc/sudoers.d/` (those paths, no arguments). A key added without
+  `command=` would give an ordinary shell, not root.
+- `stack-update.timer` pulls new images for every service but the vault and Dansen on Sunday at 04:00
   (`systemctl list-timers stack-update`, `journalctl -u stack-update`). Unattended upgrades do not
   touch images. Moving to a new minor version (e.g. `traefik:v3.8`) is a change to `compose.yaml`.
 
@@ -157,14 +159,14 @@ Troubleshooting: `Permission denied (publickey)` in the deploy job → on the se
 
 ## Releasing Dansen
 
-Like the vault: in the jipwijnia-websites repository, `git push origin main:deploy/production` tests, builds and
-pushes `ghcr.io/garanas/dansen:latest` and `:sha-<commit>`, then its `deploy` job
-connects as `deploy` with its own key and runs `dance-deploy`: pull the image, restart Dansen.
+Like the vault: in the jipwijnia-websites repository, `git push origin main:deploy/production` tests,
+builds and pushes `ghcr.io/garanas/dansen:latest` and `:sha-<commit>`, then its `deploy` job connects
+as `deploy` with its own key and runs `dance-deploy`: pull the image, restart Dansen.
 Roll back with `DANCE_IMAGE=ghcr.io/garanas/dansen:sha-<commit>` in `/opt/vault/.env`
 and `docker compose up -d dance`.
 
-The figures are in the image; lessons, tips and the keys of the sign-in cookie are in the
-`dance-data` volume. A new image runs its database migrations when it starts.
+The figures are in the image; the diary, lessons, tips, photos and the keys of the sign-in cookie
+are in the `dance-data` volume. A new image runs its database migrations when it starts.
 
 ### First time
 
@@ -205,7 +207,7 @@ Add a service with its own labels and its own network, and add that network to T
 ```yaml
 services:
   traefik:
-    networks: [socket, vault, stats, website]
+    networks: [socket, vault, dance, stats, errors, website]   # the existing ones, plus the new one
 
   website:
     image: nginx:alpine
@@ -228,8 +230,8 @@ site without a network shared with Traefik gets a `504 Gateway Timeout`.
 
 ## Backups
 
-Only the volumes hold state: `dance-data` (Dansen's lessons and tips — worth keeping), `goatcounter`
-(the statistics — worth keeping) and `letsencrypt`
+Only the volumes hold state: `dance-data` (Dansen's diary, lessons, tips and photos — worth keeping),
+`goatcounter` (the statistics — worth keeping) and `letsencrypt`
 (certificates; Traefik requests new ones if lost). Everything else is in this repository or in an
 image. Use TransIP's VPS snapshots/backups for the whole server.
 
