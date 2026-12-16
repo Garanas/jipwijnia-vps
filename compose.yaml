@@ -111,7 +111,7 @@ services:
       traefik.http.routers.dance.entrypoints: websecure
       traefik.http.services.dance.loadbalancer.server.port: "8080"
 
-  # Koken: recipes. They are in SQLite on the koken-data volume, with the photos and the keys of the
+  # Koken: recipes, kokkerellen.jipwijnia.nl to visitors. They are in SQLite on the koken-data volume, with the photos and the keys of the
   # administrator's sign-in cookie; shopping lists stay on the visitor's own phone.
   koken:
     image: ${KOKEN_IMAGE:-ghcr.io/garanas/koken:latest}
@@ -132,8 +132,14 @@ services:
     networks: [koken]
     labels:
       traefik.enable: "true"
-      traefik.http.routers.koken.rule: Host(`${KOKEN_HOST:-koken.jipwijnia.nl}`)
+      traefik.http.routers.koken.rule: Host(`${KOKEN_HOST:-kokkerellen.jipwijnia.nl}`)
       traefik.http.routers.koken.entrypoints: websecure
+      traefik.http.routers.koken.service: koken
+      # The address it had before. The app itself sends visitors on: phones that kept the app open it from
+      # their own copy and would never see a redirect from here (OldAddress.cs in jipwijnia-websites).
+      traefik.http.routers.koken-old.rule: Host(`koken.jipwijnia.nl`)
+      traefik.http.routers.koken-old.entrypoints: websecure
+      traefik.http.routers.koken-old.service: koken
       traefik.http.services.koken.loadbalancer.server.port: "8080"
 
   # jipwijnia.nl itself: the cv, links to the other sites and tools for developers. Everything is in
