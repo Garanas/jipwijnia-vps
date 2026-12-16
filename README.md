@@ -7,7 +7,7 @@ Configuration of the VPS behind `jipwijnia.nl` and `*.jipwijnia.nl`: one Docker 
 |---|---|---|
 | https://vault.jipwijnia.nl | Replay vault for Supreme Commander: Forged Alliance Forever | [Garanas/faf-workshop](https://github.com/Garanas/faf-workshop) (image `ghcr.io/garanas/faf-workshop`) |
 | https://dansen.jipwijnia.nl | Dansen: salsa and bachata figures count by count, with lessons and tips | [Garanas/jipwijnia-websites](https://github.com/Garanas/jipwijnia-websites), `src/Dansen` (image `ghcr.io/garanas/dansen`) |
-| https://koken.jipwijnia.nl | Koken: recipes, searched by ingredient, and a shopping list | [Garanas/jipwijnia-websites](https://github.com/Garanas/jipwijnia-websites), `src/Koken` (image `ghcr.io/garanas/koken`) |
+| https://kokkerellen.jipwijnia.nl | Koken, "Kokkerellen" to visitors: recipes, searched by ingredient, and a shopping list. `koken.` goes on to it | [Garanas/jipwijnia-websites](https://github.com/Garanas/jipwijnia-websites), `src/Koken` (image `ghcr.io/garanas/koken`) |
 | https://jipwijnia.nl | The cv, links to the other sites, and tools for developers. `www.` redirects to it | The same repository, `src/Cv` (image `ghcr.io/garanas/cv`) |
 | https://stats.jipwijnia.nl | Visitor statistics ([GoatCounter](https://www.goatcounter.com)): no cookies, no personal data | `arp242/goatcounter` |
 
@@ -38,7 +38,7 @@ server runs, so a ruleset protects it: no force-pushes, no deletion.
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up -d
-# http://vault.localhost, Dansen at http://dansen.localhost, Koken at http://koken.localhost, the cv at http://cv.localhost, GoatCounter at http://stats.localhost
+# http://vault.localhost, Dansen at http://dansen.localhost, Koken at http://kokkerellen.localhost, the cv at http://cv.localhost, GoatCounter at http://stats.localhost
 docker compose -f compose.yaml -f compose.local.yaml down
 ```
 
@@ -66,7 +66,7 @@ for Koken `src/Koken/Dockerfile` and `KOKEN_IMAGE=koken:local`, for the cv `src/
    ```
    Keep the session open until `ssh vps` works in a second terminal. Log in again before using
    `docker` (the group membership is new), and `sudo reboot` if `/var/run/reboot-required` exists.
-3. **DNS** at TransIP: `A` and `AAAA` records for `@`, `vault`, `dansen`, `koken` and `stats` pointing at the VPS
+3. **DNS** at TransIP: `A` and `AAAA` records for `@`, `vault`, `dansen`, `kokkerellen`, `koken` (its old address) and `stats` pointing at the VPS
    (`37.97.229.165`, `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d`). `www` is a `CNAME` to `@` and follows. Leave `MX` and the `TXT` records alone: the mail
    stays at TransIP.
 4. **Stack**: fill in `ACME_EMAIL` in `/opt/vault/.env`. Create the GoatCounter site and your
@@ -229,7 +229,7 @@ and `docker compose up -d koken`. The recipes, photos and cookie keys are in the
 In this order: an image that cannot be pulled makes `docker compose pull` fail for the whole stack.
 `compose.yaml` also names the cv, so its image must exist and be public too (step 1 of [Releasing the cv](#releasing-the-cv)).
 
-1. DNS at TransIP: `A` `37.97.229.165` and `AAAA` `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d` for `koken`.
+1. DNS at TransIP: `A` `37.97.229.165` and `AAAA` `2a01:7c8:fffd:f5:5054:ff:fe11:fd0d` for `kokkerellen` and `koken`.
    Without them the name falls back to TransIP's own server, and Let's Encrypt refuses the certificate.
 2. GitHub, Garanas/jipwijnia-websites → Settings → Environments: `koken`, limited to the branch
    `deploy/koken`. Check that `dansen` is limited to `deploy/dansen`.
@@ -247,11 +247,27 @@ In this order: an image that cannot be pulled makes `docker compose pull` fail f
 6. Roll out (`setup.sh` already fetched `compose.yaml`), and look:
    ```sh
    cd /opt/vault && docker compose pull && docker compose up -d
-   docker compose ps koken && curl -fsS https://koken.jipwijnia.nl/healthz
+   docker compose ps koken && curl -fsS https://kokkerellen.jipwijnia.nl/healthz
    ```
 7. Its own deploy key: on your own machine, in Git Bash: `bash new-deploy-key.sh koken` (see
    [Deploy keys](#deploy-keys-once-or-to-replace-one)), then run the command it prints on the server.
    Then run the failed job again: GitHub → Actions → Koken image → Re-run failed jobs.
+
+### From koken. to kokkerellen.
+
+Once, in this order: the release ends by checking the new address, so that has to work first.
+
+1. DNS at TransIP: the same `A` and `AAAA` records for `kokkerellen` as for `koken`. Keep those of `koken`.
+2. On the server, once `dig +short kokkerellen.jipwijnia.nl` gives `37.97.229.165`:
+   ```sh
+   cd /opt/vault
+   curl -fsSL https://raw.githubusercontent.com/Garanas/jipwijnia-vps/main/compose.yaml -o compose.yaml
+   sed -i 's/^KOKEN_HOST=.*/KOKEN_HOST=kokkerellen.jipwijnia.nl/' .env
+   docker compose up -d koken
+   curl -fsS https://kokkerellen.jipwijnia.nl/healthz    # ok; the certificate can take a minute
+   ```
+   Both addresses now show the site as it was.
+3. Release Koken. From then on `koken.` sends visitors to the new address.
 
 ## Releasing the cv
 
